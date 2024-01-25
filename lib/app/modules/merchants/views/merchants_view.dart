@@ -13,25 +13,6 @@ import '../controllers/merchants_controller.dart';
 import 'components/table_datasrc_merchant.dart';
 import 'invite_merchant_view.dart';
 
-// class MerchantsView extends GetView<MerchantsController> {
-//   const MerchantsView({Key? key}) : super(key: key);
-
-//   @override
-//   Widget build(BuildContext context) {
-//     return Scaffold(
-//       appBar: AppBar(
-//         title: const Text('MerchantsView'),
-//         centerTitle: true,
-//       ),
-//       body: const Center(
-//         child: Text(
-//           'MerchantsView is working',
-//           style: TextStyle(fontSize: 20),
-//         ),
-//       ),
-//     );
-//   }
-// }
 DeletionStatusController deletionStatusController2 =
     Get.put(DeletionStatusController());
 
