@@ -1,6 +1,17 @@
 part of './app_theme.dart';
 
 class AppColors {
+  /// The Local Bazaar green, as a constant.
+  ///
+  /// Prefer `Theme.of(context).primaryColor` inside the app's own widget
+  /// tree. This exists for the places that run *outside* it: the shell's
+  /// nav items and drawer options are built in `RootApp.build`, whose
+  /// context belongs to the bare `MaterialApp` wrapper in `main()` - it
+  /// carries no custom theme, so `Theme.of(context).primaryColor` there
+  /// returns Material's default purple. That is what tinted the selected
+  /// sidebar item and its icon lavender.
+  static const Color brand = Color(0xff48BF91);
+
   static const Color primaryColor = Color(0xffDF0019);
   static const Color white = Color(0xffF1F1F2);
   static const Color black = Color(0xff242222);

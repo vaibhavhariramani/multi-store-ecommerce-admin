@@ -46,8 +46,13 @@ abstract class AppConfig extends StatelessWidget {
         backgroundColor: Theme.of(context).brightness == Brightness.dark
             ? AppSurfaces.surfaceDark
             : AppSurfaces.surface,
-        selectedItemColor: Theme.of(context).primaryColor.withOpacity(0.12),
-        selectedTextColor: Theme.of(context).primaryColor,
+        selectedItemColor: AppColors.brand.withOpacity(0.12),
+        // The package applies `selectedTextColor` to every item, not just
+        // the selected one, so setting it to the brand colour turned the
+        // whole nav green and erased the "you are here" signal. Labels
+        // stay a neutral dark; selection is carried by the tinted tile
+        // and the brand-coloured icon beside it.
+        selectedTextColor: AppColors.black,
         unSelectedItemColor: Colors.transparent,
         footer: Align(
           alignment: AlignmentDirectional.bottomCenter,
@@ -104,9 +109,14 @@ abstract class AppConfig extends StatelessWidget {
   static AppBarOptions get rootAppBarOptions => AppBarOptions(
         floating: true,
         floatingOnMobile: true,
+        // backgroundColor is first in the package's own fallback chain
+        // (app_bar.dart:190); without it the bar lands on `cardColor`,
+        // which Material 3 tints, and rendered as a pale lavender band.
         theme: const AppBarTheme(
           elevation: 0,
           scrolledUnderElevation: 0,
+          backgroundColor: AppSurfaces.surface,
+          surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)),
           ),

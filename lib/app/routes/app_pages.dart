@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:iconly/iconly.dart';
 
 import '../../middlewares/auth_middleware.dart';
+import '../../themes/app_theme.dart';
 import '../modules/auth/login/bindings/login_binding.dart';
 import '../modules/auth/login/views/login_view.dart';
 import '../modules/billing/bindings/billing_binding.dart';
@@ -114,6 +115,25 @@ class AppPages {
     ),
   ];
 
+  /// flutter_dashboard's drawer hardcodes `horizontalTitleGap: 0`, so a
+  /// nav item's icon sat flush against the first letter of its label on
+  /// every screen. Padding the icon itself is the only way to open that
+  /// gap without forking the package.
+  static Widget _navIcon(IconData icon) => Padding(
+        padding: const EdgeInsets.only(right: AppSpacing.md),
+        child: Icon(icon, size: 20),
+      );
+
+  /// The selected icon used to be drawn in `scaffoldBackgroundColor`,
+  /// which worked only while that was white behind a saturated selected
+  /// tile. Now that the app canvas is a light neutral and the selected
+  /// tile is a soft brand tint, the icon takes the brand colour - the
+  /// same colour as the selected label beside it.
+  static Widget _navIconSelected(IconData icon, BuildContext context) => Padding(
+        padding: const EdgeInsets.only(right: AppSpacing.md),
+        child: Icon(icon, size: 20, color: AppColors.brand),
+      );
+
   static List<FlutterDashboardItem> footerPages(BuildContext context) {
     DeletionStatusController deletionStatusController =
         Get.put(DeletionStatusController());
@@ -152,13 +172,8 @@ class AppPages {
             EnsureAuthenticated(),
           ],
         ),
-        icon: const Icon(
-          Icons.notifications_outlined,
-        ),
-        selectedIcon: Icon(
-          Icons.notifications,
-          color: Theme.of(context).scaffoldBackgroundColor,
-        ),
+        icon: _navIcon(Icons.notifications_outlined),
+        selectedIcon: _navIconSelected(Icons.notifications, context),
       ),
       FlutterDashboardItem(
         title: 'FAQs',
@@ -173,13 +188,8 @@ class AppPages {
             EnsureAuthenticated(),
           ],
         ),
-        icon: const Icon(
-          Icons.help_outline_sharp,
-        ),
-        selectedIcon: Icon(
-          Icons.help_outlined,
-          color: Theme.of(context).scaffoldBackgroundColor,
-        ),
+        icon: _navIcon(Icons.help_outline_sharp),
+        selectedIcon: _navIconSelected(Icons.help_outlined, context),
       ),
       FlutterDashboardItem(
         title: 'Settings',
@@ -194,13 +204,8 @@ class AppPages {
             EnsureAuthenticated(),
           ],
         ),
-        icon: const Icon(
-          Icons.settings_outlined,
-        ),
-        selectedIcon: Icon(
-          Icons.settings,
-          color: Theme.of(context).scaffoldBackgroundColor,
-        ),
+        icon: _navIcon(Icons.settings_outlined),
+        selectedIcon: _navIconSelected(Icons.settings, context),
       ),
     ];
   }
@@ -230,13 +235,8 @@ class AppPages {
             ),
           ],
         ),
-        icon: const Icon(
-          IconlyLight.home,
-        ),
-        selectedIcon: Icon(
-          IconlyBold.home,
-          color: Theme.of(context).scaffoldBackgroundColor,
-        ),
+        icon: _navIcon(IconlyLight.home),
+        selectedIcon: _navIconSelected(IconlyBold.home, context),
       ),
       // FlutterDashboardItem(
       //   title: 'Country Partners',
@@ -335,13 +335,8 @@ class AppPages {
             EnsureAuthenticated(),
           ],
         ),
-        icon: const Icon(
-          Icons.person_outline,
-        ),
-        selectedIcon: Icon(
-          Icons.person_outline,
-          color: Theme.of(context).scaffoldBackgroundColor,
-        ),
+        icon: _navIcon(Icons.person_outline),
+        selectedIcon: _navIconSelected(Icons.person_outline, context),
       ),
       FlutterDashboardItem(
         title: 'Merchants',
@@ -356,13 +351,8 @@ class AppPages {
             EnsureAuthenticated(),
           ],
         ),
-        icon: const Icon(
-          IconlyLight.profile,
-        ),
-        selectedIcon: Icon(
-          IconlyBold.profile,
-          color: Theme.of(context).scaffoldBackgroundColor,
-        ),
+        icon: _navIcon(IconlyLight.profile),
+        selectedIcon: _navIconSelected(IconlyBold.profile, context),
       ),
       // FlutterDashboardItem(
       //   title: 'Magazine',
@@ -395,13 +385,8 @@ class AppPages {
             EnsureAuthenticated(),
           ],
         ),
-        icon: const Icon(
-          IconlyLight.discount,
-        ),
-        selectedIcon: Icon(
-          IconlyBold.discount,
-          color: Theme.of(context).scaffoldBackgroundColor,
-        ),
+        icon: _navIcon(IconlyLight.discount),
+        selectedIcon: _navIconSelected(IconlyBold.discount, context),
       ),
       FlutterDashboardItem(
         title: 'Customers',
@@ -424,13 +409,8 @@ class AppPages {
             EnsureAuthenticated(),
           ],
         ),
-        icon: const Icon(
-          IconlyLight.bag_2,
-        ),
-        selectedIcon: Icon(
-          IconlyBold.bag_2,
-          color: Theme.of(context).scaffoldBackgroundColor,
-        ),
+        icon: _navIcon(IconlyLight.bag_2),
+        selectedIcon: _navIconSelected(IconlyBold.bag_2, context),
       ),
       FlutterDashboardItem(
         title: 'Orders',
@@ -442,13 +422,8 @@ class AppPages {
             EnsureAuthenticated(),
           ],
         ),
-        icon: const Icon(
-          IconlyLight.bag,
-        ),
-        selectedIcon: Icon(
-          IconlyBold.bag,
-          color: Theme.of(context).scaffoldBackgroundColor,
-        ),
+        icon: _navIcon(IconlyLight.bag),
+        selectedIcon: _navIconSelected(IconlyBold.bag, context),
       ),
       // Super-admin-only (see AuthService.enableOrDisableRoutes's ADMIN
       // case) — a shop admin or region/country head never sees this in
@@ -467,13 +442,8 @@ class AppPages {
             EnsureAuthenticated(),
           ],
         ),
-        icon: const Icon(
-          IconlyLight.discovery,
-        ),
-        selectedIcon: Icon(
-          IconlyBold.discovery,
-          color: Theme.of(context).scaffoldBackgroundColor,
-        ),
+        icon: _navIcon(IconlyLight.discovery),
+        selectedIcon: _navIconSelected(IconlyBold.discovery, context),
       ),
       FlutterDashboardItem(
         title: 'Storefront',
@@ -488,13 +458,8 @@ class AppPages {
             EnsureAuthenticated(),
           ],
         ),
-        icon: const Icon(
-          Icons.storefront_outlined,
-        ),
-        selectedIcon: Icon(
-          Icons.storefront,
-          color: Theme.of(context).scaffoldBackgroundColor,
-        ),
+        icon: _navIcon(Icons.storefront_outlined),
+        selectedIcon: _navIconSelected(Icons.storefront, context),
       ),
 
       // FlutterDashboardItem(

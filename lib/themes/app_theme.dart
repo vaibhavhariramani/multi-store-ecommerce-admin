@@ -19,8 +19,13 @@ class AppTheme {
         backgroundColor: Colors.transparent,
       );
 
+  /// `surfaceTintColor: transparent` stops Material 3 from tinting every
+  /// raised surface toward the primary colour as its elevation rises -
+  /// the reason cards across this panel rendered as grey-lavender boxes
+  /// rather than the white they were told to be.
   static CardTheme get cardTheme => const CardTheme(
         clipBehavior: Clip.antiAliasWithSaveLayer,
+        surfaceTintColor: Colors.transparent,
       );
 
   static DrawerThemeData get drawerTheme => DrawerThemeData(
@@ -83,6 +88,20 @@ class AppTheme {
         // for free (see AppSurfaces).
         scaffoldBackgroundColor: AppSurfaces.canvas,
         canvasColor: AppSurfaces.canvas,
+        // ThemeData.light() ships Material 3's baseline colour scheme,
+        // which is purple. That's where the lavender app bar, the
+        // violet-tinted selected nav item and the purple cast on icons
+        // and secondary text all came from - none of it chosen, all of
+        // it fighting the brand green. Seeding the scheme from the brand
+        // colour makes those defaults land in the right family.
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xff48BF91),
+        ).copyWith(surface: AppSurfaces.surface),
+        // flutter_dashboard's app bar falls back to `cardColor` when no
+        // background is given (app_bar.dart:193), and Material 3's
+        // default cardColor is a purple-tinted surface - which is why
+        // the top bar rendered as a pale lavender band on every screen.
+        cardColor: AppSurfaces.surface,
         appBarTheme: _appBarTheme.copyWith(
           titleTextStyle: ThemeData.light().appBarTheme.titleTextStyle?.apply(
                 fontFamily: GoogleFonts.poppins().fontFamily,
@@ -99,6 +118,10 @@ class AppTheme {
           iconTheme: ThemeData.light().iconTheme.copyWith(
                 color: AppColors.black,
               ),
+          // Explicit, so the bar doesn't fall back to the colour scheme's
+          // tinted surface and read as a pale lavender band.
+          backgroundColor: AppSurfaces.surface,
+          surfaceTintColor: Colors.transparent,
         ),
         textTheme: GoogleFonts.poppinsTextTheme().apply(
           displayColor: AppColors.black,
@@ -113,11 +136,16 @@ class AppTheme {
         iconTheme: ThemeData.light().iconTheme.copyWith(
               color: AppColors.black,
             ),
+        // `AppColors.white` is #F1F1F2 - a light grey despite the name -
+        // so every themed card rendered grey against the white surfaces
+        // the newer components draw. Cards and the sidebar use the real
+        // surface token; AppColors.white is left alone because plenty of
+        // other code still references it.
         cardTheme: cardTheme.copyWith(
-          color: AppColors.white,
+          color: AppSurfaces.surface,
         ),
         drawerTheme: drawerTheme.copyWith(
-          backgroundColor: AppColors.white,
+          backgroundColor: AppSurfaces.surface,
         ),
         tabBarTheme: TabBarTheme(
           labelColor: _lightTheme.scaffoldBackgroundColor,
@@ -134,6 +162,11 @@ class AppTheme {
         // under near-black cards has the same "no separation" problem.
         scaffoldBackgroundColor: AppSurfaces.canvasDark,
         canvasColor: AppSurfaces.canvasDark,
+        cardColor: AppSurfaces.surfaceDark,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xff48BF91),
+          brightness: Brightness.dark,
+        ).copyWith(surface: AppSurfaces.surfaceDark),
         appBarTheme: _appBarTheme.copyWith(
           titleTextStyle: ThemeData.dark().appBarTheme.titleTextStyle?.apply(
                 fontFamily: GoogleFonts.poppins().fontFamily,

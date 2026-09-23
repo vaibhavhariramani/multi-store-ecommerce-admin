@@ -273,12 +273,16 @@ class _MetricGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
+        // Thresholds are for the content area, which is already ~305px
+        // narrower than the window because of the sidebar - measuring
+        // the window instead would leave a single card orphaned on its
+        // own row at common desktop widths.
         final double width = constraints.maxWidth;
-        final int columns = width >= 1180
+        final int columns = width >= 1020
             ? 4
-            : width >= 860
+            : width >= 780
                 ? 3
-                : width >= 560
+                : width >= 520
                     ? 2
                     : 1;
         final int effectiveColumns = columns > children.length ? children.length : columns;
