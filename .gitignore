@@ -57,3 +57,6 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+
+# Firebase CLI's local deploy cache, not project config
+.firebase/

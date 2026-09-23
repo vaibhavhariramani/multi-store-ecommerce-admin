@@ -43,14 +43,14 @@ Future<void> main() async {
   if (useEmulator) {
     await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
     FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);
-    // Flutter web renders to a <canvas> by default - there's no real DOM
-    // for Playwright to find buttons/text in. Forcing semantics on
-    // exposes an accessibility DOM tree (real elements with ARIA
-    // roles/labels) that tests/e2e/*.spec.ts's getByRole/getByText
-    // selectors rely on. Only ever on for this same emulator-flagged
-    // build, never in production.
-    SemanticsBinding.instance.ensureSemantics();
   }
+  // Flutter web renders to a <canvas> by default - there's no real DOM for
+  // assistive tech (or Playwright's getByRole/getByText selectors,
+  // tests/e2e/*.spec.ts) to find buttons/text in. Forcing semantics on
+  // unconditionally is both a real accessibility improvement for actual
+  // screen-reader users and what makes E2E testing against the deployed
+  // site (not just the emulator) possible at all.
+  SemanticsBinding.instance.ensureSemantics();
   setPathUrlStrategy();
   await GetStorage.init();
   // await initHiveForFlutter();
