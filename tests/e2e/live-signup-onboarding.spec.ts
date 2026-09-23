@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { fillField, fillDialogFieldByIndex } from './helpers';
+import { fillField, fillDialogFieldByIndex, completeSetPasswordStep } from './helpers';
 
 /**
  * Same flow as signup-onboarding.spec.ts, but against the real deployed
@@ -66,9 +66,7 @@ test('shop owner can sign up, complete onboarding, and reach the dashboard (live
   await page.waitForURL('**/onboarding', { timeout: 30_000 });
 
   await expect(page.getByText('Set your password')).toBeVisible({ timeout: 20_000 });
-  await fillField(page, 'New password', 'E2ETestPassword123!');
-  await fillField(page, 'Confirm password', 'E2ETestPassword123!');
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await completeSetPasswordStep(page, 'E2ETestPassword123!');
 
   // No hardcoded region - pick whatever the first real Country/Region is.
   await expect(page.getByText('closest to')).toBeVisible({ timeout: 15_000 });
@@ -97,6 +95,11 @@ test('shop owner can sign up, complete onboarding, and reach the dashboard (live
   // enough for real network latency here.
   await expect(page.getByText('Add at least one product')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Add Product' }).click();
+  // The dialog's 8 text fields don't all mount in one frame - filling by
+  // index (see fillDialogFieldByIndex's doc comment) before the full set
+  // is present can land a fill on the wrong field as indices shift under
+  // it (confirmed live via capture-screenshots.spec.ts hitting this first).
+  await expect(page.getByRole('dialog').getByRole('textbox')).toHaveCount(8, { timeout: 10_000 });
   const sku = `E2E-LIVE-${Date.now()}`;
   createdIds.sku = sku;
   await fillDialogFieldByIndex(page, 0, 'E2E Test Product - safe to delete');

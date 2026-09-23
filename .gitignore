@@ -60,3 +60,9 @@ playwright/.cache/
 
 # Firebase CLI's local deploy cache, not project config
 .firebase/
+
+# Claude Code skill installs (npx skills add) - machine-local symlinks
+# into a skills cache outside this repo, not Flutter app source
+.claude/
+.agents/
+skills-lock.json

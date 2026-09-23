@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { E2E_REGION_ID } from './seed-emulator.mjs';
-import { fillField, fillDialogFieldByIndex } from './helpers';
+import { fillField, fillDialogFieldByIndex, completeSetPasswordStep } from './helpers';
 
 /**
  * Full self-service flow: landing page -> sign up -> onboarding (set
@@ -48,9 +48,7 @@ test('shop owner can sign up, complete onboarding, and reach the dashboard', asy
   // Firebase Auth to restore its persisted session (up to 15s) before
   // rendering anything past the loading spinner.
   await expect(page.getByText('Set your password')).toBeVisible({ timeout: 20_000 });
-  await fillField(page, 'New password', 'E2ETestPassword123!');
-  await fillField(page, 'Confirm password', 'E2ETestPassword123!');
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await completeSetPasswordStep(page, 'E2ETestPassword123!');
 
   // Step 2: pick the region seeded by tests/e2e/seed-emulator.mjs.
   // DropdownButtonFormField renders as a `button` with the label as its
@@ -86,6 +84,11 @@ test('shop owner can sign up, complete onboarding, and reach the dashboard', asy
   // virtualizes, confirmed live).
   await expect(page.getByText('Add at least one product')).toBeVisible();
   await page.getByRole('button', { name: 'Add Product' }).click();
+  // The dialog's 8 text fields don't all mount in one frame - filling by
+  // index (see fillDialogFieldByIndex's doc comment) before the full set
+  // is present can land a fill on the wrong field as indices shift under
+  // it (confirmed live via capture-screenshots.spec.ts hitting this first).
+  await expect(page.getByRole('dialog').getByRole('textbox')).toHaveCount(8, { timeout: 10_000 });
   await fillDialogFieldByIndex(page, 0, 'Test Product');
   await fillDialogFieldByIndex(page, 2, 'Groceries');
   await fillDialogFieldByIndex(page, 3, `SKU-${Date.now()}`);

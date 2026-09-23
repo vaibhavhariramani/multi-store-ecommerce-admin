@@ -51,6 +51,15 @@ test('capture onboarding screenshots (live)', async ({ page }) => {
   await page.screenshot({ path: 'docs/screenshots/onboarding/03-set-password.png' });
   await page.getByRole('button', { name: 'Continue' }).click();
 
+  // See completeSetPasswordStep's doc comment in helpers.ts - not used
+  // here since this test also needs a screenshot mid-step, but the same
+  // rare "Confirm password ends up empty" race applies.
+  const mismatch = page.getByText("Passwords don't match");
+  if (await mismatch.isVisible().catch(() => false)) {
+    await fillField(page, 'Confirm password', 'DemoPassword123!');
+    await page.getByRole('button', { name: 'Continue' }).click();
+  }
+
   await expect(page.getByText('closest to')).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Country' }).click();
   const countryOption = page.locator('[role="dialog"]').last().getByRole('button').first();
