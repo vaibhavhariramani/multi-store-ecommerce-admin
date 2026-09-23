@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { fillField, fillDialogFieldByIndex } from './helpers';
+import { fillField, fillDialogFieldByIndex, clickFirstNewButton } from './helpers';
 
 /**
  * Not a pass/fail test - walks the same sign-up -> onboarding -> dashboard
@@ -40,7 +40,7 @@ test('capture onboarding screenshots (live)', async ({ page }) => {
 
   await page.waitForURL('**/onboarding', { timeout: 30_000 });
 
-  await expect(page.getByText('Set your password')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Pick a password')).toBeVisible({ timeout: 20_000 });
   await fillField(page, 'New password', 'DemoPassword123!');
   // Confirmed live: filling "Confirm password" immediately after "New
   // password" can occasionally race a rebuild that clears it (the field
@@ -60,27 +60,32 @@ test('capture onboarding screenshots (live)', async ({ page }) => {
     await page.getByRole('button', { name: 'Continue' }).click();
   }
 
-  await expect(page.getByText('closest to')).toBeVisible({ timeout: 15_000 });
+  // The personalization step - what do you sell?
+  await expect(page.getByText('What do you sell?')).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Grocery', exact: true }).click();
+  await page.screenshot({ path: 'docs/screenshots/onboarding/04-shop-type.png' });
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  // Region picking is shared with the E2E suite (see pickFirstRegion),
+  // but inlined here so the screenshot lands before Continue is pressed.
+  await expect(page.getByText("Where's your shop?")).toBeVisible({ timeout: 15_000 });
+  const chrome = ['Back', 'Continue', 'Country', 'Skip', 'later', 'Local Bazaar'];
   await page.getByRole('button', { name: 'Country' }).click();
-  const countryOption = page.locator('[role="dialog"]').last().getByRole('button').first();
-  await expect(countryOption).toBeVisible({ timeout: 10_000 });
-  await countryOption.click();
-  await page.getByRole('button', { name: 'Nearest market / region' }).click();
-  const regionOption = page.locator('[role="dialog"]').last().getByRole('button').first();
-  await expect(regionOption).toBeVisible({ timeout: 10_000 });
-  await regionOption.click();
-  await page.screenshot({ path: 'docs/screenshots/onboarding/04-pick-region.png' });
+  await clickFirstNewButton(page, chrome);
+  await clickFirstNewButton(page, chrome);
+  await page.screenshot({ path: 'docs/screenshots/onboarding/05-pick-region.png' });
   await page.getByRole('button', { name: 'Continue' }).click();
 
   await expect(page.getByLabel('Shop name', { exact: true })).toBeVisible();
   await fillField(page, 'Shop name', 'Rina\'s Fresh Grocers');
   await fillField(page, 'Address', '14 Market Road, Jaipur');
   await fillField(page, 'Phone number', '9876543210');
-  await page.screenshot({ path: 'docs/screenshots/onboarding/05-shop-details.png' });
+  await page.screenshot({ path: 'docs/screenshots/onboarding/06-shop-details.png' });
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  await expect(page.getByText('Add at least one product')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Add Product' }).click();
+  await expect(page.getByText('Put something on the shelves')).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({ path: 'docs/screenshots/onboarding/07-empty-shelf.png' });
+  await page.getByRole('button', { name: 'Add Product', exact: true }).click();
   // The dialog's 8 text fields don't all mount in one frame - filling by
   // index (see fillDialogFieldByIndex's doc comment) before the full set
   // is present can land a fill on the wrong field as indices shift under
@@ -95,12 +100,20 @@ test('capture onboarding screenshots (live)', async ({ page }) => {
   await fillDialogFieldByIndex(page, 4, '60');
   await fillDialogFieldByIndex(page, 5, '49');
   await fillDialogFieldByIndex(page, 7, '25');
-  await page.screenshot({ path: 'docs/screenshots/onboarding/06-add-product.png' });
+  await page.screenshot({ path: 'docs/screenshots/onboarding/08-add-product.png' });
   await page.getByRole('button', { name: 'Create' }).click();
 
   await expect(page.getByText('Fresh Tomatoes (1kg)')).toBeVisible({ timeout: 30_000 });
-  await page.screenshot({ path: 'docs/screenshots/onboarding/07-product-added.png' });
+  await page.screenshot({ path: 'docs/screenshots/onboarding/09-product-added.png' });
   await page.getByRole('button', { name: 'Finish' }).click();
+
+  // The first-win reveal builds itself in with a stagger - wait for the
+  // last tile before capturing, or the screenshot catches it mid-animation.
+  await expect(page.getByText("you're open")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('A dashboard set up for you')).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'docs/screenshots/onboarding/10-first-win.png' });
+  await page.getByRole('button', { name: 'Go to My Dashboard' }).click();
 
   await page.waitForURL('**/home', { timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Dashboard' })).toBeVisible({ timeout: 20_000 });
@@ -108,7 +121,7 @@ test('capture onboarding screenshots (live)', async ({ page }) => {
   // settle before the final screenshot, same as a real first-time visitor
   // would briefly see a loading state.
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: 'docs/screenshots/onboarding/08-dashboard.png' });
+  await page.screenshot({ path: 'docs/screenshots/onboarding/11-dashboard.png' });
 
   console.log('SCREENSHOT_CLEANUP', JSON.stringify(createdIds));
 });

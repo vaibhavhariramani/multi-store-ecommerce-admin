@@ -48,21 +48,21 @@ class LandingPageView extends StatelessWidget {
     ),
     _OnboardingStep(
       number: 2,
-      title: 'Set up your shop',
-      description: 'Pick your nearest market, then add your shop\'s name, address, hours, and branding.',
-      imageAsset: 'docs/screenshots/onboarding/05-shop-details.png',
+      title: 'Tell us what you sell',
+      description: 'One tap. It decides how your storefront is set up, so you never fill in the same thing twice.',
+      imageAsset: 'docs/screenshots/onboarding/04-shop-type.png',
     ),
     _OnboardingStep(
       number: 3,
       title: 'Add your first product',
-      description: 'List a product with a price and stock count to get your catalog started.',
-      imageAsset: 'docs/screenshots/onboarding/06-add-product.png',
+      description: 'A price and a stock count is all it takes to open your catalog.',
+      imageAsset: 'docs/screenshots/onboarding/08-add-product.png',
     ),
     _OnboardingStep(
       number: 4,
       title: 'You\'re live',
-      description: 'Land straight on your own dashboard, ready to manage orders, customers, and your storefront.',
-      imageAsset: 'docs/screenshots/onboarding/08-dashboard.png',
+      description: 'A published storefront, your products on it, and a dashboard set up around how you sell.',
+      imageAsset: 'docs/screenshots/onboarding/10-first-win.png',
     ),
   ];
 
@@ -192,7 +192,7 @@ class _Hero extends StatelessWidget {
                 delay: const Duration(milliseconds: 340),
                 child: Transform.rotate(
                   angle: -0.012,
-                  child: const BrowserFrame(imageAsset: 'docs/screenshots/onboarding/08-dashboard.png'),
+                  child: const BrowserFrame(imageAsset: 'docs/screenshots/onboarding/11-dashboard.png'),
                 ),
               ),
             ],

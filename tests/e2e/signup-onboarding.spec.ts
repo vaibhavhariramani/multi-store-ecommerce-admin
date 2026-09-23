@@ -1,6 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { E2E_REGION_ID } from './seed-emulator.mjs';
-import { fillField, fillDialogFieldByIndex, completeSetPasswordStep } from './helpers';
+import {
+  fillField,
+  fillDialogFieldByIndex,
+  completeSetPasswordStep,
+  chooseShopType,
+} from './helpers';
 
 /**
  * Full self-service flow: landing page -> sign up -> onboarding (set
@@ -47,30 +52,34 @@ test('shop owner can sign up, complete onboarding, and reach the dashboard', asy
   // timeout - after the full-page reload, OnboardingWizardView waits for
   // Firebase Auth to restore its persisted session (up to 15s) before
   // rendering anything past the loading spinner.
-  await expect(page.getByText('Set your password')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Pick a password')).toBeVisible({ timeout: 20_000 });
   await completeSetPasswordStep(page, 'E2ETestPassword123!');
 
-  // Step 2: pick the region seeded by tests/e2e/seed-emulator.mjs.
+  // Step 2: what do you sell - a ChoiceCard grid, exposed to the
+  // accessibility tree as one button per option.
+  await chooseShopType(page, 'Grocery');
+
+  // Step 3: pick the region seeded by tests/e2e/seed-emulator.mjs.
   // DropdownButtonFormField renders as a `button` with the label as its
   // accessible name in Flutter's semantics tree, not a labelable text
   // input - confirmed via the page snapshot on a failed run
   // (`button "Country"`), so getByRole is what actually finds it, not
-  // getByLabel.
-  await expect(page.getByText('closest to')).toBeVisible({ timeout: 15_000 });
+  // getByLabel. The region itself is now a chip rather than a second
+  // dropdown, so it's clicked directly by name.
+  await expect(page.getByText("Where's your shop?")).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Country' }).click();
   await page.getByRole('button', { name: 'India' }).click();
-  await page.getByRole('button', { name: 'Nearest market / region' }).click();
-  await page.getByRole('button', { name: E2E_REGION_ID }).click();
+  await page.getByRole('button', { name: E2E_REGION_ID, exact: true }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  // Step 3: shop details.
+  // Step 4: shop details.
   await expect(page.getByLabel('Shop name', { exact: true })).toBeVisible();
   await fillField(page, 'Shop name', 'E2E Test Store');
   await fillField(page, 'Address', '123 Test Street');
   await fillField(page, 'Phone number', '9999999999');
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  // Step 4: add one product (required before Finish is enabled). This
+  // Step 5: add one product (required before Finish is enabled). This
   // dialog's fields aren't reachable by label (see fillDialogFieldByIndex's
   // doc comment) - index order confirmed via a failed run's snapshot:
   // 0 name, 1 brand, 2 category, 3 sku, 4 price, 5 offer price,
@@ -82,8 +91,8 @@ test('shop owner can sign up, complete onboarding, and reach the dashboard', asy
   // turned out to be a genuinely unreliable automation target (day cells
   // are recycled/detached mid-click as the picker's internal list
   // virtualizes, confirmed live).
-  await expect(page.getByText('Add at least one product')).toBeVisible();
-  await page.getByRole('button', { name: 'Add Product' }).click();
+  await expect(page.getByText('Put something on the shelves')).toBeVisible();
+  await page.getByRole('button', { name: 'Add Product', exact: true }).click();
   // The dialog's 8 text fields don't all mount in one frame - filling by
   // index (see fillDialogFieldByIndex's doc comment) before the full set
   // is present can land a fill on the wrong field as indices shift under
@@ -104,6 +113,11 @@ test('shop owner can sign up, complete onboarding, and reach the dashboard', asy
   // publish) - generous timeout to absorb that against the emulator.
   await expect(page.getByText('Test Product')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Finish' }).click();
+
+  // The journey now ends on a "first win" screen showing what was
+  // actually created, before handing over to the dashboard.
+  await expect(page.getByText("you're open")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Go to My Dashboard' }).click();
 
   await page.waitForURL('**/home', { timeout: 30_000 });
   // This lands in RootApp via a real full-page reload - a fresh JS

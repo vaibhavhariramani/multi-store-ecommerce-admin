@@ -65,3 +65,62 @@ export async function completeSetPasswordStep(page: Page, password: string) {
     await page.getByRole('button', { name: 'Continue' }).click();
   }
 }
+
+/**
+ * The "what do you sell?" step (shop_type_step.dart). Each option is a
+ * ChoiceCard, exposed to the accessibility tree as a single button named
+ * after its label, so it's selected by role+name like any other button.
+ * Selecting is what enables Continue, hence the two clicks.
+ */
+export async function chooseShopType(page: Page, type: string) {
+  await expect(page.getByText('What do you sell?')).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: type, exact: true }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+}
+
+/** Accessible names of every button currently in the page's a11y tree. */
+async function buttonNames(page: Page): Promise<string[]> {
+  return page
+    .getByRole('button')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') || el.textContent || ''));
+}
+
+/**
+ * Clicks the first button that wasn't already on the page, ignoring the
+ * wizard's own chrome. Used for the Country dropdown, whose menu items
+ * come from live data (so they can't be named up front) and whose menu
+ * is NOT exposed as its own `role=dialog` in Flutter's semantics tree -
+ * "first button in the last dialog" quietly resolved to the wizard's
+ * Back button once the redesign added one, silently walking the flow
+ * backwards instead of failing.
+ */
+export async function clickFirstNewButton(page: Page, ignore: string[]) {
+  let name: string | undefined;
+  await expect(async () => {
+    const names = await buttonNames(page);
+    name = names.find((n) => n.trim().length > 0 && !ignore.some((i) => n.includes(i)));
+    expect(name, `no new button appeared (saw: ${names.join(' | ')})`).toBeTruthy();
+  }).toPass({ timeout: 10_000 });
+  await page.getByRole('button', { name: name!, exact: true }).first().click();
+  return name!;
+}
+
+/**
+ * The region step (pick_region_step.dart): a Country dropdown, then the
+ * markets under it as chips. Picks whichever country/region happen to be
+ * first rather than hardcoding one, so this works against a live project
+ * whose Regions collection this test doesn't control.
+ */
+export async function pickFirstRegion(page: Page) {
+  await expect(page.getByText("Where's your shop?")).toBeVisible({ timeout: 15_000 });
+
+  // Everything that is part of the wizard's own chrome rather than an
+  // answer. "Country" also covers the dropdown's post-selection name
+  // ("Country India"), so the only unmatched buttons left are real
+  // choices - first the country menu's items, then the region chips.
+  const chrome = ['Back', 'Continue', 'Country', 'Skip', 'later', 'Local Bazaar'];
+  await page.getByRole('button', { name: 'Country' }).click();
+  await clickFirstNewButton(page, chrome);
+  await clickFirstNewButton(page, chrome);
+  await page.getByRole('button', { name: 'Continue' }).click();
+}

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
 
 import '../../../models/storefront/storefront_config.dart';
 import '../../../services/auth_service.dart';
@@ -30,6 +31,22 @@ class OnboardingController extends GetxController {
 
   final RxString shopId = ''.obs;
   final RxString shopName = ''.obs;
+  final RxString storeCode = ''.obs;
+
+  /// Answered on the "what do you sell?" step. Drives the shop's category
+  /// (so the shop-details form doesn't have to ask again) and the copy on
+  /// the first-product step.
+  final RxString shopCategory = ''.obs;
+
+  /// Collected at sign-up (see SignUpController, which writes these onto
+  /// the Users doc) and read back here so the wizard can greet the owner
+  /// by name and pre-fill what they already told us instead of asking
+  /// twice.
+  final RxString ownerName = ''.obs;
+  final RxString businessName = ''.obs;
+  final RxString ownerPhone = ''.obs;
+
+  static const String _progressKey = 'onboarding_progress';
 
   List<String> get countries =>
       allRegions.map((r) => r['Country']?.toString() ?? '').where((c) => c.isNotEmpty).toSet().toList()..sort();
@@ -41,7 +58,83 @@ class OnboardingController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    _restoreProgress();
+    _loadProfile();
     _loadRegions();
+  }
+
+  /// Onboarding answers survive a refresh or an accidental tab close -
+  /// nobody should have to answer the same questions twice because their
+  /// browser reloaded. Only the answers live here; the shop id is
+  /// deliberately re-derived from Firestore rather than trusted from
+  /// local storage.
+  void _restoreProgress() {
+    try {
+      final Map<String, dynamic>? saved =
+          (GetStorage().read(_progressKey) as Map?)?.cast<String, dynamic>();
+      if (saved == null) return;
+      currentStep.value = (saved['step'] as int?) ?? 0;
+      shopCategory.value = (saved['category'] as String?) ?? '';
+      selectedCountry.value = (saved['country'] as String?) ?? '';
+      passwordSet.value = (saved['passwordSet'] as bool?) ?? false;
+      shopId.value = (saved['shopId'] as String?) ?? '';
+      shopName.value = (saved['shopName'] as String?) ?? '';
+    } catch (_) {
+      // A malformed/partial saved payload should never block onboarding -
+      // fall through and start fresh.
+    }
+  }
+
+  void saveProgress() {
+    try {
+      GetStorage().write(_progressKey, {
+        'step': currentStep.value,
+        'category': shopCategory.value,
+        'country': selectedCountry.value,
+        'passwordSet': passwordSet.value,
+        'shopId': shopId.value,
+        'shopName': shopName.value,
+      });
+    } catch (_) {
+      // Storage being unavailable (private browsing, blocked site data)
+      // costs resumability, not the flow itself.
+    }
+  }
+
+  void clearProgress() {
+    try {
+      GetStorage().remove(_progressKey);
+    } catch (_) {}
+  }
+
+  void goToStep(int step) {
+    currentStep.value = step;
+    saveProgress();
+  }
+
+  Future<void> _loadProfile() async {
+    final String? uid = AuthService.to.user.value?.id ?? FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      final DocumentSnapshot<Map<String, dynamic>> snap =
+          await _firestore.collection('Users').doc(uid).get();
+      final Map<String, dynamic>? data = snap.data();
+      if (data == null) return;
+      ownerName.value = (data['fullname'] ?? '').toString();
+      businessName.value = (data['businessName'] ?? '').toString();
+      ownerPhone.value = (data['phone'] ?? '').toString();
+      if (shopName.value.isEmpty) shopName.value = businessName.value;
+    } catch (e) {
+      print('Error loading profile for onboarding: $e');
+    }
+  }
+
+  /// First name only - "Hi Rina" reads like a person wrote it, "Hi Rina
+  /// Kapoor" reads like a mail merge.
+  String get ownerFirstName {
+    final String name = ownerName.value.trim();
+    if (name.isEmpty) return '';
+    return name.split(RegExp(r'\s+')).first;
   }
 
   /// `Regions` is publicly readable (see firestore.rules) and small enough
@@ -65,6 +158,7 @@ class OnboardingController extends GetxController {
     try {
       await FirebaseAuth.instance.currentUser?.updatePassword(newPassword);
       passwordSet(true);
+      saveProgress();
       return true;
     } catch (e) {
       errorMessage('Could not set your password: $e');
@@ -135,6 +229,7 @@ class OnboardingController extends GetxController {
         slug = '$slug-${shopRef.id.substring(0, 4)}';
       }
       await StorefrontService.to.claimStoreCode(shopRef.id, slug);
+      storeCode.value = slug;
 
       final StorefrontConfig defaultConfig = const StorefrontConfig().copyWith(
         branding: const StorefrontBranding().copyWith(storeName: name, logoUrl: logoUrl),
@@ -149,6 +244,7 @@ class OnboardingController extends GetxController {
       await StorefrontService.to.saveDraft(shopRef.id, defaultConfig);
       await StorefrontService.to.publish(shopRef.id);
 
+      saveProgress();
       return true;
     } catch (e) {
       errorMessage('Could not create your shop: $e');

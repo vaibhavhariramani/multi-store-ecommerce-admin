@@ -229,10 +229,12 @@ class BrowserFrame extends StatelessWidget {
               ],
             ),
           ),
-          AspectRatio(
-            aspectRatio: 16 / 10,
-            child: Image.asset(imageAsset, fit: BoxFit.cover, alignment: Alignment.topCenter),
-          ),
+          // No forced AspectRatio + BoxFit.cover here: the screenshots are
+          // 16:9 (captured at Playwright's 1280x720 desktop viewport), so
+          // squeezing them into a 16:10 frame and covering cropped the
+          // bottom off every one. fitWidth lets each image keep its own
+          // intrinsic ratio and show in full.
+          Image.asset(imageAsset, fit: BoxFit.fitWidth, width: double.infinity),
         ],
       ),
     );

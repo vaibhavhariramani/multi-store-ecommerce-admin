@@ -5,12 +5,17 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../services/auth_service.dart';
+import '../../modules/products/product_management/controllers/product_management_controller.dart';
 import '../navigate_full_page.dart';
+import '../views/widgets/landing_ui_kit.dart';
 import 'onboarding_controller.dart';
 import 'steps/add_products_step.dart';
+import 'steps/first_win_step.dart';
 import 'steps/pick_region_step.dart';
 import 'steps/set_password_step.dart';
 import 'steps/shop_details_step.dart';
+import 'steps/shop_type_step.dart';
+import 'widgets/onboarding_kit.dart';
 
 /// Reached either straight after sign-up (see SignUpController) or by a
 /// fresh page load of `/onboarding` for an already-authenticated user.
@@ -20,6 +25,11 @@ import 'steps/shop_details_step.dart';
 /// waits for that session to reappear before showing any step, and calls
 /// AuthService.checkUser to repopulate it the same way an ordinary login
 /// would.
+///
+/// The journey is: secure the account → what do you sell → where are you
+/// → shop details → first product → the shop that now exists. Each step
+/// asks one thing, and the answers feed the steps after it rather than
+/// being collected for their own sake.
 class OnboardingWizardView extends StatefulWidget {
   final VoidCallback onFinished;
 
@@ -34,11 +44,12 @@ class _OnboardingWizardViewState extends State<OnboardingWizardView> {
   bool _ready = false;
   bool _sessionMissing = false;
 
-  static const List<String> _stepTitles = [
-    'Set your password',
-    'Pick your nearest market',
-    'Shop details',
-    'Add products',
+  static const List<String> _stepLabels = [
+    'Secure',
+    'Your shop',
+    'Location',
+    'Details',
+    'Products',
   ];
 
   @override
@@ -67,58 +78,103 @@ class _OnboardingWizardViewState extends State<OnboardingWizardView> {
     if (mounted) setState(() => _ready = true);
   }
 
+  /// Both ways out of the product step land here - finishing with a
+  /// product, or skipping it for later - so the welcome email is sent
+  /// from one place rather than only on the happy path.
+  Future<void> _finishOnboarding() async {
+    controller.clearProgress();
+    controller.goToStep(5);
+    await controller.sendWelcomeEmail();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_sessionMissing) {
       return Scaffold(
+        backgroundColor: LandingPalette.canvas,
         body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text("We couldn't find your sign-up session."),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: () => navigateFullPage('/'),
-                child: const Text('Back to Sign Up'),
-              ),
-            ],
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "We couldn't find your sign-up session",
+                  style: landingDisplayFont(size: 26, weight: FontWeight.w600),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Nothing is lost — signing in again picks up right where you left off.',
+                  style: landingBodyFont(size: 15),
+                ),
+                const SizedBox(height: 24),
+                PrimaryPillButton(label: 'Back to Sign Up', onPressed: () => navigateFullPage('/')),
+              ],
+            ),
           ),
         ),
       );
     }
     if (!_ready) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        backgroundColor: LandingPalette.canvas,
+        body: Center(child: CircularProgressIndicator(color: LandingPalette.ink)),
+      );
     }
+
     return Obx(() {
       final int step = controller.currentStep.value;
-      return Scaffold(
-        appBar: AppBar(
-          title: Text('Set Up Your Store — ${_stepTitles[step]}'),
-          automaticallyImplyLeading: false,
-        ),
-        body: Column(
-          children: [
-            LinearProgressIndicator(value: (step + 1) / _stepTitles.length),
-            // Deliberately not an IndexedStack: that builds every child
-            // immediately regardless of which index is shown, which meant
-            // AddProductsStep's initState() (Get.put(ProductManagementController)
-            // -> fetchShopId()) ran at step 0, before the shop existed -
-            // caching an empty shopId that never got a chance to refresh
-            // once the shop was actually created in step 3 (confirmed live
-            // via the Playwright E2E suite: product creation always failed
-            // with "Couldn't determine which shop this product belongs
-            // to."). Only building the active step's widget means each
-            // step's initState() runs exactly when it becomes current.
-            Expanded(
-              child: switch (step) {
-                0 => SetPasswordStep(controller: controller, onNext: () => controller.currentStep.value = 1),
-                1 => PickRegionStep(controller: controller, onNext: () => controller.currentStep.value = 2),
-                2 => ShopDetailsStep(controller: controller, onNext: () => controller.currentStep.value = 3),
-                _ => AddProductsStep(controller: controller, onFinish: widget.onFinished),
-              },
-            ),
-          ],
-        ),
+
+      // The first-win screen sits outside the progress bar on purpose:
+      // the journey is over by then, and showing "step 6 of 6" under a
+      // celebration undercuts it.
+      if (step >= 5) {
+        return Scaffold(
+          backgroundColor: LandingPalette.canvas,
+          body: Stack(
+            children: [
+              const Positioned(top: -160, right: -140, child: AmbientGlow(size: 460, color: LandingPalette.aloe)),
+              const Positioned(bottom: -180, left: -160, child: AmbientGlow(size: 420, color: LandingPalette.pistachio)),
+              SafeArea(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 620),
+                      child: FirstWinStep(
+                        controller: controller,
+                        productCount: Get.isRegistered<ProductManagementController>()
+                            ? Get.find<ProductManagementController>().allProducts.length
+                            : 0,
+                        onGoToDashboard: widget.onFinished,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+
+      return OnboardingScaffold(
+        stepLabels: _stepLabels,
+        currentIndex: step,
+        onBack: step == 0 ? null : () => controller.goToStep(step - 1),
+        // Only offered where the answer genuinely isn't needed yet: the
+        // password, region and shop details all feed the shop this flow
+        // creates, so they can't be skipped - but the owner never has to
+        // add a product tonight to keep their account.
+        onSkip: step == 4 ? _finishOnboarding : null,
+        skipLabel: "I'll do this later",
+        child: switch (step) {
+          0 => SetPasswordStep(controller: controller, onNext: () => controller.goToStep(1)),
+          1 => ShopTypeStep(controller: controller, onNext: () => controller.goToStep(2)),
+          2 => PickRegionStep(controller: controller, onNext: () => controller.goToStep(3)),
+          3 => ShopDetailsStep(controller: controller, onNext: () => controller.goToStep(4)),
+          _ => AddProductsStep(controller: controller, onFinish: _finishOnboarding),
+        },
       );
     });
   }

@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { fillField, fillDialogFieldByIndex, completeSetPasswordStep } from './helpers';
+import {
+  fillField,
+  fillDialogFieldByIndex,
+  completeSetPasswordStep,
+  chooseShopType,
+  pickFirstRegion,
+} from './helpers';
 
 /**
  * Same flow as signup-onboarding.spec.ts, but against the real deployed
@@ -65,23 +71,16 @@ test('shop owner can sign up, complete onboarding, and reach the dashboard (live
 
   await page.waitForURL('**/onboarding', { timeout: 30_000 });
 
-  await expect(page.getByText('Set your password')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Pick a password')).toBeVisible({ timeout: 20_000 });
   await completeSetPasswordStep(page, 'E2ETestPassword123!');
 
-  // No hardcoded region - pick whatever the first real Country/Region is.
-  await expect(page.getByText('closest to')).toBeVisible({ timeout: 15_000 });
-  await page.getByRole('button', { name: 'Country' }).click();
-  // The dropdown's own option list opens as a popup menu - grab its first
-  // item specifically rather than any button on the page.
-  const countryOption = page.locator('[role="dialog"]').last().getByRole('button').first();
-  await expect(countryOption).toBeVisible({ timeout: 10_000 });
-  await countryOption.click();
-  await page.getByRole('button', { name: 'Nearest market / region' }).click();
-  const regionOption = page.locator('[role="dialog"]').last().getByRole('button').first();
-  await expect(regionOption).toBeVisible({ timeout: 10_000 });
-  await regionOption.click();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await chooseShopType(page, 'Grocery');
 
+  // No hardcoded region - picks whatever the first real Country/Region is.
+  await pickFirstRegion(page);
+
+  // Shop name and phone arrive pre-filled from sign-up; fillField
+  // overwrites them, which is also a check that they stayed editable.
   await expect(page.getByLabel('Shop name', { exact: true })).toBeVisible();
   await fillField(page, 'Shop name', 'E2E Live Test Store - safe to delete');
   await fillField(page, 'Address', '123 Test Street');
@@ -93,8 +92,8 @@ test('shop owner can sign up, complete onboarding, and reach the dashboard (live
   // check, store-code claim, storefront draft save, storefront publish) -
   // the default 5s assertion timeout that's fine against the emulator isn't
   // enough for real network latency here.
-  await expect(page.getByText('Add at least one product')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Add Product' }).click();
+  await expect(page.getByText('Put something on the shelves')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Add Product', exact: true }).click();
   // The dialog's 8 text fields don't all mount in one frame - filling by
   // index (see fillDialogFieldByIndex's doc comment) before the full set
   // is present can land a fill on the wrong field as indices shift under
@@ -112,6 +111,13 @@ test('shop owner can sign up, complete onboarding, and reach the dashboard (live
 
   await expect(page.getByText('E2E Test Product - safe to delete')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Finish' }).click();
+
+  // The journey now ends on a "first win" screen that shows what was
+  // actually created (storefront, products, dashboard) before handing
+  // over - see first_win_step.dart.
+  await expect(page.getByText("you're open")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('1 product on the shelves')).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Go to My Dashboard' }).click();
 
   await page.waitForURL('**/home', { timeout: 30_000 });
   // Not a shop-name assertion: confirmed live that the Shop Admin dashboard
