@@ -49,3 +49,11 @@ credentials.txt
 .env*
 functions/.env*
 functions/.runtimeconfig.json
+
+# Node/Playwright (tests/e2e/) - the E2E suite's own tooling, not the
+# Flutter app itself
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/

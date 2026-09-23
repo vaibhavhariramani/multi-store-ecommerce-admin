@@ -1,0 +1,16 @@
+{
+  "name": "local-bazaar-admin-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Playwright E2E tooling for the Local Bazaar Admin Flutter web app. Not a Node app on its own - this package.json exists only to run the browser test suite in tests/e2e/ against the Firebase Emulator Suite.",
+  "scripts": {
+    "e2e": "playwright test",
+    "e2e:seed": "node tests/e2e/seed-emulator.mjs",
+    "e2e:build": "flutter build web --dart-define=USE_EMULATOR=true"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0",
+    "firebase-admin": "^12.6.0",
+    "firebase-tools": "^13.20.0"
+  }
+}
