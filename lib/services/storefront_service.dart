@@ -52,6 +52,31 @@ class StorefrontService extends GetxService {
     }
   }
 
+  /// Writes `draft` and `published` together for a shop that has neither
+  /// yet. Used by onboarding, where the config is already in hand: going
+  /// through saveDraft + publish there cost three sequential round trips
+  /// (write draft, read it back, write published) on top of everything
+  /// else shop creation does, which is a long time to sit on a spinner
+  /// during sign-up. One batch is one round trip, and it's atomic, so a
+  /// shop can't end up with a draft but no live storefront.
+  Future<bool> seedInitialStorefront(String shopId, StorefrontConfig config) async {
+    try {
+      final Map<String, dynamic> payload = {
+        ...config.toJson(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'updatedBy': AuthService.to.user.value?.id,
+      };
+      final WriteBatch batch = _firestore.batch();
+      batch.set(_storefrontDoc(shopId, 'draft'), payload);
+      batch.set(_storefrontDoc(shopId, 'published'), payload);
+      await batch.commit();
+      return true;
+    } catch (e) {
+      print('Error seeding storefront for $shopId: $e');
+      return false;
+    }
+  }
+
   /// Snapshots the current draft onto `published` - the Client App only
   /// ever reads `published`, so nothing goes live until this runs.
   Future<bool> publish(String shopId) async {

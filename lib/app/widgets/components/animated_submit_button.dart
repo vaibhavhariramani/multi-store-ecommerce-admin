@@ -30,10 +30,15 @@ class AnimatedSubmitButton extends StatelessWidget {
                 color: textColor,
               ),
         ),
+        // The spinner has to contrast with the button it sits on, which is
+        // filled with primaryColor - drawing it in primaryColor too (the
+        // previous behaviour) made it effectively invisible, so a submit
+        // in flight looked like nothing had happened.
         loadingWidget: Padding(
-          padding: const EdgeInsets.all(4.0),
+          padding: const EdgeInsets.all(10.0),
           child: CircularProgressIndicator(
-            color: Theme.of(context).primaryColor,
+            strokeWidth: 2.4,
+            color: textColor ?? Colors.white,
           ),
         ),
         color: onPressed == null

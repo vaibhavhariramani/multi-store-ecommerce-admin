@@ -76,6 +76,31 @@ class HomeController extends GetxController {
   static const int _lowStockThreshold = 5;
   static const int _expiringSoonWindowDays = 7;
 
+  /// Orders in the current calendar month - the last bucket of the same
+  /// 12-month series the chart draws, so the headline number and the
+  /// chart can never disagree.
+  int get ordersThisMonth => data.isEmpty ? 0 : (data.last.y ?? 0).round();
+
+  int get ordersLastMonth =>
+      data.length < 2 ? 0 : (data[data.length - 2].y ?? 0).round();
+
+  int get ordersLast12Months =>
+      data.fold<int>(0, (int sum, ShopVisitorChartData d) => sum + (d.y ?? 0).round());
+
+  /// Month-over-month change. Null rather than a made-up 0% when there's
+  /// no previous month to compare against (a shop's first month, or no
+  /// order history at all) - an empty space is honest, "0%" isn't.
+  double? get ordersDeltaPercent {
+    if (data.length < 2) return null;
+    final int previous = ordersLastMonth;
+    if (previous == 0) return ordersThisMonth == 0 ? null : 100;
+    return ((ordersThisMonth - previous) / previous) * 100;
+  }
+
+  /// The chart series as plain numbers, for the metric card's sparkline.
+  List<double> get orderTrend =>
+      data.map((ShopVisitorChartData d) => d.y ?? 0).toList();
+
   bool _hasShownNewOrderPopup = false;
   bool _hasLoadedDashboardData = false;
 

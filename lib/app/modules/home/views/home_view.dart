@@ -4,14 +4,13 @@ import 'package:get/get.dart';
 
 import '../../../../models/UserType.dart';
 import '../../../../themes/app_theme.dart';
+import '../../../widgets/components/metric_card.dart';
 import '../../../widgets/utils/padding_wrapper.dart';
-import '../../../widgets/utils/shimmer_helper.dart';
 import '../../deletion_status/controllers/deletion_status_controller.dart';
 import '../../deletion_status/views/deletion_status_view.dart';
 import '../controllers/home_controller.dart';
 import 'dashboard_alerts_panel.dart';
 import 'widgets/performance_chart_card.dart';
-import 'widgets/stat_card.dart';
 
 // These three top-level globals are pre-existing cross-file coupling, not
 // introduced here: several unrelated files (billing_view.dart,
@@ -50,87 +49,89 @@ class HomeView extends GetResponsiveView<HomeController> {
     });
   }
 
+  /// Metrics are built from data the controller already loads - order
+  /// history, customer counts, stock alerts. Revenue deliberately isn't
+  /// here: nothing on this screen loads billing data, and a revenue card
+  /// filled with a placeholder would be worse than no revenue card.
+  static List<MetricCardData> _orderMetrics(HomeController c) => [
+        MetricCardData(
+          label: 'Orders this month',
+          value: '${c.ordersThisMonth}',
+          deltaPercent: c.ordersDeltaPercent,
+          deltaContext: 'vs last month',
+          trend: c.orderTrend,
+        ),
+        MetricCardData(
+          label: 'Awaiting action',
+          value: '${c.newlyPlacedOrders.length}',
+          emphasis: c.newlyPlacedOrders.isEmpty ? null : AppSemanticColors.warning,
+          footnote: c.newlyPlacedOrders.isEmpty
+              ? 'Nothing waiting on you'
+              : 'Orders placed, not yet actioned',
+        ),
+      ];
+
   _RoleDashboardConfig? _configFor(UserType userType) {
     switch (userType) {
       case UserType.ADMIN:
       case UserType.AFFILIATES:
       case UserType.COUNTRY_HEAD:
         return _RoleDashboardConfig(
-          statCards: (HomeController c) => [
-            StatCardData(
-              count: c.totalCustomerCount,
-              title: 'Total Customers',
-              color: AppSemanticColors.success,
-              backgroundColor: AppSemanticColors.successBg,
-              icon: Icons.groups_outlined,
+          metrics: (HomeController c) => [
+            MetricCardData(
+              label: 'Total customers',
+              value: '${c.totalCustomerCount}',
+              footnote: '${c.activeUserCount.value} active · ${c.inActiveUserCount.value} inactive',
             ),
-            StatCardData(
-              count: c.activeUserCount.value,
-              title: 'Active Customers',
-              color: AppSemanticColors.info,
-              backgroundColor: AppSemanticColors.infoBg,
-              icon: Icons.person_outline,
+            MetricCardData(
+              label: 'Orders this month',
+              value: '${c.ordersThisMonth}',
+              deltaPercent: c.ordersDeltaPercent,
+              deltaContext: 'vs last month',
+              trend: c.orderTrend,
             ),
-            StatCardData(
-              count: c.inActiveUserCount.value,
-              title: 'Inactive Customers',
-              color: AppSemanticColors.neutral,
-              backgroundColor: AppSemanticColors.neutralBg,
-              icon: Icons.person_off_outlined,
+            MetricCardData(
+              label: 'Orders, last 12 months',
+              value: '${c.ordersLast12Months}',
+              footnote: 'Across every shop in scope',
             ),
           ],
           showAlertsPanel: false,
         );
       case UserType.MERCHANT:
         return _RoleDashboardConfig(
-          statCards: (HomeController c) => [
-            StatCardData(
-              count: c.activeUserCount.value,
-              title: 'Active Users',
-              color: AppSemanticColors.success,
-              backgroundColor: AppSemanticColors.successBg,
-              icon: Icons.person_outline,
+          metrics: (HomeController c) => [
+            MetricCardData(
+              label: 'Active customers',
+              value: '${c.activeUserCount.value}',
+              footnote: '${c.inActiveUserCount.value} inactive',
             ),
-            StatCardData(
-              count: c.inActiveUserCount.value,
-              title: 'Inactive Users',
-              color: AppSemanticColors.info,
-              backgroundColor: AppSemanticColors.infoBg,
-              icon: Icons.person_off_outlined,
-            ),
-            StatCardData(
-              count: c.requestedUser.value,
-              title: 'Requested Users',
-              color: AppSemanticColors.neutral,
-              backgroundColor: AppSemanticColors.neutralBg,
-              icon: Icons.person_add_alt_outlined,
+            ..._orderMetrics(c),
+            MetricCardData(
+              label: 'Pending invites',
+              value: '${c.requestedUser.value}',
+              footnote: 'Requested access',
             ),
           ],
           showAlertsPanel: false,
         );
       case UserType.SHOP_ADMIN:
         return _RoleDashboardConfig(
-          statCards: (HomeController c) => [
-            StatCardData(
-              count: c.activeUserCount.value,
-              title: 'Active Users',
-              color: AppSemanticColors.success,
-              backgroundColor: AppSemanticColors.successBg,
-              icon: Icons.person_outline,
+          metrics: (HomeController c) => [
+            ..._orderMetrics(c),
+            MetricCardData(
+              label: 'Low stock',
+              value: '${c.lowStockProducts.length}',
+              higherIsBetter: false,
+              emphasis: c.lowStockProducts.isEmpty ? null : AppSemanticColors.danger,
+              footnote: c.lowStockProducts.isEmpty
+                  ? 'Stock levels are healthy'
+                  : 'Products at or below 5 units',
             ),
-            StatCardData(
-              count: c.inActiveUserCount.value,
-              title: 'Inactive Users',
-              color: AppSemanticColors.info,
-              backgroundColor: AppSemanticColors.infoBg,
-              icon: Icons.person_off_outlined,
-            ),
-            StatCardData(
-              count: c.requestedUser.value,
-              title: 'Requested Users',
-              color: AppSemanticColors.neutral,
-              backgroundColor: AppSemanticColors.neutralBg,
-              icon: Icons.person_add_alt_outlined,
+            MetricCardData(
+              label: 'Customers',
+              value: '${c.totalCustomerCount}',
+              footnote: '${c.activeUserCount.value} active',
             ),
           ],
           showAlertsPanel: true,
@@ -142,17 +143,17 @@ class HomeView extends GetResponsiveView<HomeController> {
   }
 }
 
-/// What differs between roles on this one dashboard — the stat cards shown
+/// What differs between roles on this one dashboard — the metrics shown
 /// and whether the shop-scoped alerts panel (new orders / low stock /
 /// expiring soon) applies. Everything else (greeting, chart, layout) is
 /// shared. This replaces 5 near-identical ~200-line view classes
 /// (_RootAdminHome, _AffiliatesAdminView, _CountryAdminView,
 /// _MerchantAdminView, _ShopAdminView) that differed only in this data.
 class _RoleDashboardConfig {
-  final List<StatCardData> Function(HomeController) statCards;
+  final List<MetricCardData> Function(HomeController) metrics;
   final bool showAlertsPanel;
 
-  const _RoleDashboardConfig({required this.statCards, required this.showAlertsPanel});
+  const _RoleDashboardConfig({required this.metrics, required this.showAlertsPanel});
 }
 
 class _RoleDashboard extends StatelessWidget {
@@ -202,26 +203,22 @@ class _RoleDashboard extends StatelessWidget {
               isSliverItem: true,
               horizontalPadding: AppSpacing.xl,
               topPadding: AppSpacing.lg,
-              child: FlutterDashboardListView.grid(
-                isSliverItem: true,
-                childCount: 3,
-                gridDelegate: screen.isPhone
-                    ? null
-                    : !screen.isDesktop
-                        ? FlutterDashboardGridDelegates.columns_1(width: screen.width, length: 3)
-                        : FlutterDashboardGridDelegates.fit(3, 3, 1),
-                crossAxisSpacing: screen.isDesktop ? AppSpacing.lg : 0,
-                mainAxisSpacing: AppSpacing.lg,
-                buildItem: (BuildContext context, int index) {
-                  return Obx(() {
-                    final cards = config.statCards(controller);
-                    if (controller.isloading.value && index != 0) {
-                      return ShimmerHelper.buildBasicShimmer(height: 120);
-                    }
-                    return StatCard(data: cards[index]);
-                  });
-                },
-                listType: FlutterDashboardListType.Grid,
+              child: SliverToBoxAdapter(
+                child: Obx(() {
+                  final List<MetricCardData> metrics = config.metrics(controller);
+                  // Still fetching: show one skeleton per metric, shaped
+                  // like the card that replaces it, so the row doesn't
+                  // jump when the numbers land.
+                  final bool loading =
+                      controller.isLoadingChart.value || controller.isLoadingAlerts.value;
+                  return _MetricGrid(
+                    screen: screen,
+                    children: [
+                      for (int i = 0; i < metrics.length; i++)
+                        loading ? const MetricCardSkeleton() : MetricCard(data: metrics[i]),
+                    ],
+                  );
+                }),
               ),
             ),
           ),
@@ -262,6 +259,47 @@ class _RoleDashboard extends StatelessWidget {
 /// owner is also emailed and gets a Notifications doc at the same time
 /// the restriction is applied, but this banner is what actually guarantees
 /// they see it, since there's no dedicated in-app notification inbox yet.
+/// Metrics laid out for the viewport rather than shrunk to fit it:
+/// four across on a wide desktop, two on a laptop/tablet, one on a
+/// phone. Cards keep a comfortable width instead of being squeezed into
+/// a fixed column count the way the old fit(3,3,1) grid did.
+class _MetricGrid extends StatelessWidget {
+  final ResponsiveScreen screen;
+  final List<Widget> children;
+
+  const _MetricGrid({required this.screen, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double width = constraints.maxWidth;
+        final int columns = width >= 1180
+            ? 4
+            : width >= 860
+                ? 3
+                : width >= 560
+                    ? 2
+                    : 1;
+        final int effectiveColumns = columns > children.length ? children.length : columns;
+        const double gap = AppSpacing.lg;
+        final double itemWidth = effectiveColumns <= 1
+            ? width
+            : (width - (gap * (effectiveColumns - 1))) / effectiveColumns;
+
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final Widget child in children)
+              SizedBox(width: itemWidth, child: child),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _ShopRestrictedBanner extends StatelessWidget {
   final String reason;
   const _ShopRestrictedBanner({required this.reason});
@@ -322,17 +360,53 @@ class _GreetingHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String firstName = (controller.user?.fullname ?? '').split(' ').first;
-    return Column(
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          firstName.isEmpty ? '${_greeting()} 👋' : '${_greeting()}, $firstName 👋',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'OVERVIEW',
+                style: AppText.eyebrow.copyWith(color: AppColors.grey),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                firstName.isEmpty ? _greeting() : '${_greeting()}, $firstName',
+                style: AppText.pageTitle.copyWith(color: AppColors.black),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                "Here's what's happening with your store today.",
+                style: AppText.body.copyWith(color: AppColors.grey),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          "Here's what's happening with your store today.",
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.grey),
+        // Anchors the numbers below to a period, so "this month" isn't
+        // left for the reader to guess at.
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.lg),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: AppSurfaces.surface,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              border: Border.all(color: AppSurfaces.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.calendar_today_rounded, size: 13, color: AppColors.grey),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  DateFormat('MMMM yyyy').format(DateTime.now()),
+                  style: AppText.bodySmall.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );

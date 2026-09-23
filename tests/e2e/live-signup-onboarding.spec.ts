@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import {
   fillField,
-  fillDialogFieldByIndex,
+  fillProductDialog,
   completeSetPasswordStep,
   chooseShopType,
   pickFirstRegion,
@@ -94,19 +94,16 @@ test('shop owner can sign up, complete onboarding, and reach the dashboard (live
   // enough for real network latency here.
   await expect(page.getByText('Put something on the shelves')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Add Product', exact: true }).click();
-  // The dialog's 8 text fields don't all mount in one frame - filling by
-  // index (see fillDialogFieldByIndex's doc comment) before the full set
-  // is present can land a fill on the wrong field as indices shift under
-  // it (confirmed live via capture-screenshots.spec.ts hitting this first).
-  await expect(page.getByRole('dialog').getByRole('textbox')).toHaveCount(8, { timeout: 10_000 });
   const sku = `E2E-LIVE-${Date.now()}`;
   createdIds.sku = sku;
-  await fillDialogFieldByIndex(page, 0, 'E2E Test Product - safe to delete');
-  await fillDialogFieldByIndex(page, 2, 'Groceries');
-  await fillDialogFieldByIndex(page, 3, sku);
-  await fillDialogFieldByIndex(page, 4, '100');
-  await fillDialogFieldByIndex(page, 5, '90');
-  await fillDialogFieldByIndex(page, 7, '10');
+  await fillProductDialog(page, {
+    name: 'E2E Test Product - safe to delete',
+    sku,
+    price: '100',
+    offerPrice: '90',
+    quantity: '10',
+    category: 'Groceries',
+  });
   await page.getByRole('button', { name: 'Create' }).click();
 
   await expect(page.getByText('E2E Test Product - safe to delete')).toBeVisible({ timeout: 30_000 });

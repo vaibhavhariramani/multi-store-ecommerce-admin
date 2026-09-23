@@ -25,12 +25,59 @@ export async function fillField(page: Page, label: string, value: string) {
  * textbox's own accessible name ends up being its hint text instead
  * (confirmed via a failed run's page snapshot: "Product name *" is a
  * plain text node, while its textbox's name is "e.g. Fresh Apples").
- * Targeting by position within the dialog, in the same order the actual
- * textboxes appear (confirmed via that same snapshot: name, brand,
- * category, sku, price, offer price, currency, quantity - 8 in total),
- * is more reliable here than guessing at hint text, which isn't unique
- * (Price and Offer price share the hint "0.00").
+ * Targeting by position within the dialog is more reliable here than
+ * guessing at hint text, which isn't unique (Price and Offer price share
+ * the hint "0.00").
+ *
+ * Textbox order is now: name, brand, sku, price, offer price, quantity -
+ * six of them. Category and Currency used to sit at indices 2 and 6 as
+ * free-text fields; both are dropdowns now (see PRODUCT_FIELD below).
  */
+/** Textbox positions inside the product dialog, by meaning. */
+export const PRODUCT_FIELD = {
+  name: 0,
+  brand: 1,
+  sku: 2,
+  price: 3,
+  offerPrice: 4,
+  quantity: 5,
+} as const;
+
+/** How many textboxes the product dialog has once fully mounted. */
+export const PRODUCT_TEXTBOX_COUNT = 6;
+
+/**
+ * Fills the whole product dialog: the six text fields plus the Category
+ * dropdown. Currency is left at its default (INR).
+ */
+export async function fillProductDialog(
+  page: Page,
+  { name, sku, price, offerPrice, quantity, category }: {
+    name: string;
+    sku: string;
+    price: string;
+    offerPrice: string;
+    quantity: string;
+    category: string;
+  },
+) {
+  // The dialog's fields don't all mount in one frame - filling by index
+  // before the full set is present can land a fill on the wrong field as
+  // indices shift under it (confirmed live).
+  await expect(page.getByRole('dialog').getByRole('textbox')).toHaveCount(PRODUCT_TEXTBOX_COUNT, {
+    timeout: 10_000,
+  });
+
+  await fillDialogFieldByIndex(page, PRODUCT_FIELD.name, name);
+  await fillDialogFieldByIndex(page, PRODUCT_FIELD.sku, sku);
+  await fillDialogFieldByIndex(page, PRODUCT_FIELD.price, price);
+  await fillDialogFieldByIndex(page, PRODUCT_FIELD.offerPrice, offerPrice);
+  await fillDialogFieldByIndex(page, PRODUCT_FIELD.quantity, quantity);
+
+  await page.getByRole('button', { name: 'Select a category' }).click();
+  await page.getByRole('button', { name: category, exact: true }).first().click();
+}
+
 export async function fillDialogFieldByIndex(page: Page, index: number, value: string) {
   const field = page.getByRole('dialog').getByRole('textbox').nth(index);
   await field.click();

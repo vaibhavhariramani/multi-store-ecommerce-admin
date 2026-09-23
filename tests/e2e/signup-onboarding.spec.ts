@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { E2E_REGION_ID } from './seed-emulator.mjs';
 import {
   fillField,
-  fillDialogFieldByIndex,
+  fillProductDialog,
   completeSetPasswordStep,
   chooseShopType,
 } from './helpers';
@@ -93,17 +93,14 @@ test('shop owner can sign up, complete onboarding, and reach the dashboard', asy
   // virtualizes, confirmed live).
   await expect(page.getByText('Put something on the shelves')).toBeVisible();
   await page.getByRole('button', { name: 'Add Product', exact: true }).click();
-  // The dialog's 8 text fields don't all mount in one frame - filling by
-  // index (see fillDialogFieldByIndex's doc comment) before the full set
-  // is present can land a fill on the wrong field as indices shift under
-  // it (confirmed live via capture-screenshots.spec.ts hitting this first).
-  await expect(page.getByRole('dialog').getByRole('textbox')).toHaveCount(8, { timeout: 10_000 });
-  await fillDialogFieldByIndex(page, 0, 'Test Product');
-  await fillDialogFieldByIndex(page, 2, 'Groceries');
-  await fillDialogFieldByIndex(page, 3, `SKU-${Date.now()}`);
-  await fillDialogFieldByIndex(page, 4, '100');
-  await fillDialogFieldByIndex(page, 5, '90');
-  await fillDialogFieldByIndex(page, 7, '10');
+  await fillProductDialog(page, {
+    name: 'Test Product',
+    sku: `SKU-${Date.now()}`,
+    price: '100',
+    offerPrice: '90',
+    quantity: '10',
+    category: 'Groceries',
+  });
   await page.getByRole('button', { name: 'Create' }).click();
 
   // The product list reloads from Firestore after create (see

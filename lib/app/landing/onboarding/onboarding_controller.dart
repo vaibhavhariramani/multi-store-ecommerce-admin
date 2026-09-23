@@ -51,9 +51,38 @@ class OnboardingController extends GetxController {
   List<String> get countries =>
       allRegions.map((r) => r['Country']?.toString() ?? '').where((c) => c.isNotEmpty).toSet().toList()..sort();
 
-  List<Map<String, dynamic>> get regionsForSelectedCountry => allRegions
-      .where((r) => (r['Country']?.toString() ?? '') == selectedCountry.value)
-      .toList();
+  /// `Regions` docs are not guaranteed to carry a `Country` field - the
+  /// live collection's existing documents don't (see
+  /// FetchService.fetchRegionsForCountry's own note about this), which
+  /// made the country dropdown render with zero items and left the whole
+  /// step unusable: there was nothing to pick, so the market list below
+  /// it could never be reached. When no region declares a country, the
+  /// country question is skipped entirely and every market is offered
+  /// directly.
+  bool get hasCountryData => countries.isNotEmpty;
+
+  List<Map<String, dynamic>> get regionsForSelectedCountry {
+    if (!hasCountryData) return allRegions;
+    if (selectedCountry.value.isEmpty) return const [];
+    return allRegions
+        .where((r) => (r['Country']?.toString() ?? '') == selectedCountry.value)
+        .toList();
+  }
+
+  /// A market's human name, built from the fields the live `Regions` docs
+  /// actually carry (`RegionMarketName` = the market, `Region` = its
+  /// city). The document id - a random Firestore id like
+  /// `OBLjxP2g00FVSYxmsxG3` - was being shown to shop owners as if it
+  /// were a place name; it's only used now as a last-resort fallback for
+  /// a doc carrying neither field.
+  String regionDisplayName(Map<String, dynamic> region) {
+    final String market = (region['RegionMarketName'] ?? '').toString().trim();
+    final String city = (region['Region'] ?? '').toString().trim();
+    if (market.isNotEmpty && city.isNotEmpty) return '$market, $city';
+    if (city.isNotEmpty) return city;
+    if (market.isNotEmpty) return market;
+    return (region['id'] ?? '').toString();
+  }
 
   @override
   void onInit() {
@@ -224,12 +253,7 @@ class OnboardingController extends GetxController {
       shopName.value = name;
 
       final String slugBase = StorefrontService.to.slugify(name);
-      String slug = slugBase.isEmpty ? 'shop-${shopRef.id.substring(0, 6)}' : slugBase;
-      if (await StorefrontService.to.isStoreCodeAvailable(slug) == false) {
-        slug = '$slug-${shopRef.id.substring(0, 4)}';
-      }
-      await StorefrontService.to.claimStoreCode(shopRef.id, slug);
-      storeCode.value = slug;
+      final String slug = slugBase.isEmpty ? 'shop-${shopRef.id.substring(0, 6)}' : slugBase;
 
       final StorefrontConfig defaultConfig = const StorefrontConfig().copyWith(
         branding: const StorefrontBranding().copyWith(storeName: name, logoUrl: logoUrl),
@@ -241,8 +265,32 @@ class OnboardingController extends GetxController {
           phoneNumber: phoneNumber,
         ),
       );
-      await StorefrontService.to.saveDraft(shopRef.id, defaultConfig);
-      await StorefrontService.to.publish(shopRef.id);
+
+      // These two don't depend on each other, so they go out together
+      // rather than one after the other. Claiming the code no longer
+      // does a separate "is it free?" read first either - the claim runs
+      // in a transaction that already fails if the slug is taken, so the
+      // collision is handled by retrying with a suffix instead of by
+      // paying for an extra round trip on every single sign-up. What
+      // used to be five sequential Firestore round trips after the shop
+      // doc is now two.
+      final List<dynamic> results = await Future.wait([
+        StorefrontService.to.claimStoreCode(shopRef.id, slug),
+        StorefrontService.to.seedInitialStorefront(shopRef.id, defaultConfig),
+      ]);
+
+      final String? claimError = results.first as String?;
+      if (claimError == null) {
+        storeCode.value = slug;
+      } else {
+        final String fallbackSlug = '$slug-${shopRef.id.substring(0, 4)}';
+        final String? retryError =
+            await StorefrontService.to.claimStoreCode(shopRef.id, fallbackSlug);
+        // A shop without a public slug is still a working shop (it just
+        // isn't reachable by a pretty URL yet, and Settings can set one
+        // later), so this doesn't fail the whole sign-up.
+        if (retryError == null) storeCode.value = fallbackSlug;
+      }
 
       saveProgress();
       return true;

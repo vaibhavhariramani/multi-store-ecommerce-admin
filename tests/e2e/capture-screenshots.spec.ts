@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { fillField, fillDialogFieldByIndex, clickFirstNewButton } from './helpers';
+import { fillField, fillProductDialog, clickFirstNewButton } from './helpers';
 
 /**
  * Not a pass/fail test - walks the same sign-up -> onboarding -> dashboard
@@ -86,20 +86,14 @@ test('capture onboarding screenshots (live)', async ({ page }) => {
   await expect(page.getByText('Put something on the shelves')).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: 'docs/screenshots/onboarding/07-empty-shelf.png' });
   await page.getByRole('button', { name: 'Add Product', exact: true }).click();
-  // The dialog's 8 text fields don't all mount in one frame - filling by
-  // index (see fillDialogFieldByIndex's doc comment) before the full set
-  // is present can land a fill on the wrong field as indices shift under
-  // it. Confirmed live: without this wait, "60" landed briefly on Brand
-  // before a later retry corrected Price, but Offer price never got a
-  // retry and was left empty, blocking the dialog's own validation.
-  await expect(page.getByRole('dialog').getByRole('textbox')).toHaveCount(8, { timeout: 10_000 });
-  const sku = `DEMO-${Date.now()}`;
-  await fillDialogFieldByIndex(page, 0, 'Fresh Tomatoes (1kg)');
-  await fillDialogFieldByIndex(page, 2, 'Groceries');
-  await fillDialogFieldByIndex(page, 3, sku);
-  await fillDialogFieldByIndex(page, 4, '60');
-  await fillDialogFieldByIndex(page, 5, '49');
-  await fillDialogFieldByIndex(page, 7, '25');
+  await fillProductDialog(page, {
+    name: 'Fresh Tomatoes (1kg)',
+    sku: `DEMO-${Date.now()}`,
+    price: '60',
+    offerPrice: '49',
+    quantity: '25',
+    category: 'Fruits & Vegetables',
+  });
   await page.screenshot({ path: 'docs/screenshots/onboarding/08-add-product.png' });
   await page.getByRole('button', { name: 'Create' }).click();
 

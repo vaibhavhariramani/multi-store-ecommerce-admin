@@ -36,6 +36,39 @@ class ProductFormDialog extends StatefulWidget {
 class _ProductFormDialogState extends State<ProductFormDialog> {
   bool get _isEditing => widget.existing != null;
 
+  static const List<String> _currencies = ['INR', 'USD', 'GBP', 'EUR', 'AED'];
+
+  /// Starter categories, merged with whatever this shop is already using
+  /// so the list reflects the actual catalog rather than a fixed taxonomy.
+  /// Typing a free-form category is still possible (see _CategoryField) -
+  /// the dropdown exists so the common case is one tap instead of
+  /// re-typing "Groceries" on every product and creating three spellings
+  /// of it.
+  static const List<String> _starterCategories = [
+    'Groceries',
+    'Fruits & Vegetables',
+    'Dairy & Eggs',
+    'Bakery',
+    'Beverages',
+    'Snacks',
+    'Household',
+    'Personal Care',
+    'Clothing',
+    'Electronics',
+  ];
+
+  List<String> get _existingCategories {
+    final Set<String> categories = {..._starterCategories};
+    for (final Product product in widget.controller.allProducts) {
+      final String category = (product.category ?? '').toString().trim();
+      if (category.isNotEmpty) categories.add(category);
+    }
+    final String current = (widget.existing?.category ?? '').toString().trim();
+    if (current.isNotEmpty) categories.add(current);
+    final List<String> sorted = categories.toList()..sort();
+    return sorted;
+  }
+
   late final RxString imageUrl = (widget.existing?.img_token ?? '').obs;
   final RxBool isUploadingImage = false.obs;
   late final Rx<ProductDealType> dealType =
@@ -248,13 +281,9 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
         LabeledTextField(
           label: 'Category',
           isRequired: true,
-          textfield: FormTextInputField<String>(
-            controlName: 'category',
-            hintText: 'e.g. Groceries',
-            onEditingComplete: () => _form.focus('sku'),
-            textInputAction: TextInputAction.next,
-            keyboardType: TextInputType.text,
-            validationMessage: (control) => "Category can't be empty.",
+          textfield: _CategoryField(
+            form: _form,
+            existingCategories: _existingCategories,
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -315,14 +344,11 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
               child: LabeledTextField(
                 label: 'Currency',
                 isRequired: true,
-                textfield: FormTextInputField<String>(
+                textfield: _FormDropdown(
                   controlName: 'currency_type',
-                  hintText: 'e.g. INR',
-                  readOnly: _isEditing,
-                  onEditingComplete: () => _form.focus('quantity'),
-                  textInputAction: TextInputAction.next,
-                  keyboardType: TextInputType.text,
-                  validationMessage: (control) => "Currency can't be empty.",
+                  hint: 'Select currency',
+                  enabled: !_isEditing,
+                  options: _currencies,
                 ),
               ),
             ),
@@ -410,6 +436,140 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
       case ProductDealType.HOTDEALS:
         return 'Hot Deal';
     }
+  }
+}
+
+/// A dropdown styled to match this form's text inputs, bound to a
+/// reactive_forms control so validation behaves identically to the fields
+/// around it.
+class _FormDropdown extends StatelessWidget {
+  final String controlName;
+  final String hint;
+  final List<String> options;
+  final bool enabled;
+
+  const _FormDropdown({
+    required this.controlName,
+    required this.hint,
+    required this.options,
+    this.enabled = true,
+  });
+
+  static InputDecoration decoration(BuildContext context, String hint) {
+    OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: BorderSide(color: color, width: width),
+        );
+    return InputDecoration(
+      hintText: hint,
+      isDense: true,
+      filled: true,
+      fillColor: Theme.of(context).cardColor,
+      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 14),
+      enabledBorder: border(AppColors.grey.withOpacity(0.35), 1),
+      border: border(AppColors.grey.withOpacity(0.35), 1),
+      focusedBorder: border(Theme.of(context).primaryColor, 1.6),
+      errorBorder: border(AppSemanticColors.danger, 1),
+      focusedErrorBorder: border(AppSemanticColors.danger, 1.6),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ReactiveDropdownField<String>(
+      formControlName: controlName,
+      decoration: decoration(context, hint),
+      isExpanded: true,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      validationMessages: {ValidationMessage.required: (_) => 'Required'},
+      items: [
+        for (final String option in options)
+          DropdownMenuItem<String>(value: option, child: Text(option)),
+      ],
+      onChanged: enabled ? (_) {} : null,
+      readOnly: !enabled,
+    );
+  }
+}
+
+/// Category picker: a dropdown of the categories already in use (plus a
+/// starter set), with an explicit escape hatch for a category that isn't
+/// in the list yet. A plain text field - what this used to be - meant
+/// every product re-typed its category from memory, which is how a
+/// catalog ends up with "Groceries", "groceries" and "Grocery" as three
+/// different filters.
+class _CategoryField extends StatefulWidget {
+  final FormGroup form;
+  final List<String> existingCategories;
+
+  const _CategoryField({required this.form, required this.existingCategories});
+
+  @override
+  State<_CategoryField> createState() => _CategoryFieldState();
+}
+
+class _CategoryFieldState extends State<_CategoryField> {
+  late bool _custom = _initialValueIsCustom();
+
+  bool _initialValueIsCustom() {
+    final String value = (widget.form.control('category').value ?? '').toString().trim();
+    return value.isNotEmpty && !widget.existingCategories.contains(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_custom) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FormTextInputField<String>(
+            controlName: 'category',
+            hintText: 'New category name',
+            onEditingComplete: () => widget.form.focus('sku'),
+            textInputAction: TextInputAction.next,
+            keyboardType: TextInputType.text,
+            validationMessage: (control) => "Category can't be empty.",
+          ),
+          TextButton.icon(
+            onPressed: () {
+              widget.form.control('category').value = null;
+              setState(() => _custom = false);
+            },
+            icon: const Icon(Icons.list_rounded, size: 16),
+            label: const Text('Choose from list'),
+            style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ReactiveDropdownField<String>(
+          formControlName: 'category',
+          decoration: _FormDropdown.decoration(context, 'Select a category'),
+          isExpanded: true,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          validationMessages: {ValidationMessage.required: (_) => "Category can't be empty."},
+          items: [
+            for (final String category in widget.existingCategories)
+              DropdownMenuItem<String>(value: category, child: Text(category)),
+          ],
+        ),
+        TextButton.icon(
+          onPressed: () {
+            widget.form.control('category').value = null;
+            setState(() => _custom = true);
+          },
+          icon: const Icon(Icons.add_rounded, size: 16),
+          label: const Text('Add a new category'),
+          style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+        ),
+      ],
+    );
   }
 }
 

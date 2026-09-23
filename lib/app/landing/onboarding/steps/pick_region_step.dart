@@ -62,6 +62,7 @@ class PickRegionStep extends StatelessWidget {
             subtitle: 'Customers nearby will find you under this market.',
           ),
           const SizedBox(height: 28),
+          if (controller.hasCountryData)
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: DropdownButtonFormField<String>(
@@ -95,8 +96,12 @@ class PickRegionStep extends StatelessWidget {
               },
             ),
           ),
+          if (regions.isEmpty && controller.hasCountryData) ...[
+            const SizedBox(height: 24),
+            Text('Pick a country to see the markets we cover there.', style: landingBodyFont(size: 14)),
+          ],
           if (regions.isNotEmpty) ...[
-            const SizedBox(height: 28),
+            SizedBox(height: controller.hasCountryData ? 28 : 0),
             Text('Nearest market', style: landingDisplayFont(size: 16, weight: FontWeight.w600)),
             const SizedBox(height: 12),
             // Deliberately not wrapped in a labelled Semantics container:
@@ -109,7 +114,7 @@ class PickRegionStep extends StatelessWidget {
               children: [
                 for (final Map<String, dynamic> region in regions)
                   _RegionChip(
-                    label: region['id']?.toString() ?? '',
+                    label: controller.regionDisplayName(region),
                     selected: selectedRegion != null && selectedRegion['id'] == region['id'],
                     onTap: () => controller.selectedRegion.value = region,
                   ),
