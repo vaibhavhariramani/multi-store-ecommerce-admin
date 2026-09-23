@@ -1,7 +1,6 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
-const { defineSecret } = require("firebase-functions/params");
 const admin = require("firebase-admin");
 
 admin.initializeApp();
@@ -38,81 +37,60 @@ async function getDeliveryRadiusKm(db) {
   return typeof radius === "number" && radius > 0 ? radius : DEFAULT_DELIVERY_RADIUS_KM;
 }
 
-// Set these once per environment with:
-//   firebase functions:secrets:set INVITE_WEBHOOK_TOKEN
-//   firebase functions:secrets:set INVITE_WEBHOOK_SENDER
-// They replace the `authorizationToken: 'abc123'` header and hardcoded
-// sender email that used to be hardcoded directly in the Flutter client
-// (lib/services/data_service.dart), which meant they shipped in plain text
-// inside the compiled Flutter Web bundle for anyone to read.
-const inviteWebhookToken = defineSecret("INVITE_WEBHOOK_TOKEN");
-const inviteWebhookSender = defineSecret("INVITE_WEBHOOK_SENDER");
-
-const INVITE_WEBHOOK_URL =
-  "https://YOUR_API_ID.execute-api.us-east-2.amazonaws.com/testing/invitation-mail";
-
 // Mirrors lib/models/UserType.dart. Kept as plain strings here since this
 // function doesn't share Dart types with the client — only these roles are
 // allowed to send platform invitations.
 const INVITER_ROLES = new Set(["ADMIN", "COUNTRY_HEAD", "MERCHANT"]);
 
 /**
- * Callable replacement for the direct HTTP POST the Flutter client used to
- * make straight to the invite-mail webhook. The bearer token and sender
- * address now live only here (server-side, via Secret Manager), and the
- * caller's role is checked against Firestore before the webhook is used at
- * all, instead of trusting whatever the client claims.
+ * Queues an invitation email through the same `mail`-collection + Trigger
+ * Email extension pattern used elsewhere in this app (onboarding's welcome
+ * email, promotional campaigns) - replaces a previous direct POST to a
+ * third-party AWS API Gateway webhook, which needed its own bearer-token
+ * secret and sender address. The caller's role is still checked against
+ * Firestore before anything is queued, instead of trusting whatever the
+ * client claims.
  */
-exports.sendInvitationEmail = onCall(
-  { secrets: [inviteWebhookToken, inviteWebhookSender] },
-  async (request) => {
-    if (!request.auth) {
-      throw new HttpsError("unauthenticated", "Sign in required.");
-    }
-
-    const recipient = request.data && request.data.recipient;
-    if (typeof recipient !== "string" || !recipient.includes("@")) {
-      throw new HttpsError(
-        "invalid-argument",
-        "A valid recipient email is required."
-      );
-    }
-
-    const callerSnap = await admin
-      .firestore()
-      .collection("Users")
-      .doc(request.auth.uid)
-      .get();
-    const callerType = callerSnap.exists ? callerSnap.data().userType : null;
-    if (!INVITER_ROLES.has(callerType)) {
-      throw new HttpsError(
-        "permission-denied",
-        "This account cannot send invitations."
-      );
-    }
-
-    const response = await fetch(INVITE_WEBHOOK_URL, {
-      method: "POST",
-      headers: {
-        authorizationToken: inviteWebhookToken.value(),
-        "Content-Type": "text/plain",
-      },
-      body: JSON.stringify({
-        sender: inviteWebhookSender.value(),
-        recipient,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new HttpsError(
-        "internal",
-        `Invitation email webhook returned ${response.status}`
-      );
-    }
-
-    return { ok: true };
+exports.sendInvitationEmail = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Sign in required.");
   }
-);
+
+  const recipient = request.data && request.data.recipient;
+  if (typeof recipient !== "string" || !recipient.includes("@")) {
+    throw new HttpsError(
+      "invalid-argument",
+      "A valid recipient email is required."
+    );
+  }
+
+  const callerSnap = await admin
+    .firestore()
+    .collection("Users")
+    .doc(request.auth.uid)
+    .get();
+  const callerType = callerSnap.exists ? callerSnap.data().userType : null;
+  if (!INVITER_ROLES.has(callerType)) {
+    throw new HttpsError(
+      "permission-denied",
+      "This account cannot send invitations."
+    );
+  }
+
+  await admin.firestore().collection("mail").add({
+    to: [recipient],
+    message: {
+      subject: "You're invited to Local Bazaar",
+      html: `
+        <p>You've been invited to join <strong>Local Bazaar</strong>.</p>
+        <p>Look out for a separate email with a link to set your password and sign in.</p>
+        <p>— The Local Bazaar Team</p>
+      `,
+    },
+  });
+
+  return { ok: true };
+});
 
 /**
  * One-time (but safe to re-run) backfill for the Phase 2 hierarchy

@@ -734,26 +734,6 @@ class DataService extends GetxService {
     return _userDataList;
   }
 
-  Future<void> uploadCSV(
-      {required String csv, required Uint8List? filebytes}) async {
-    var headers = {'Content-Type': 'text/csv'};
-    var request = http.Request(
-        'PUT',
-        Uri.parse(
-            'https://YOUR_API_ID.execute-api.us-east-2.amazonaws.com/testing/csvstorebulkupload/$csv'));
-    request.body = r'<file contents here>';
-
-    request.headers.addAll(headers);
-
-    http.StreamedResponse response = await request.send();
-
-    if (response.statusCode == 200) {
-      print(await response.stream.bytesToString());
-    } else {
-      print(response.reasonPhrase);
-    }
-  }
-
   /// Writes a customer-facing message to the `Notifications` collection.
   /// The client app is expected to listen to this collection (either every
   /// doc where `targetType == 'all'`, or docs matching its own `shopId`)

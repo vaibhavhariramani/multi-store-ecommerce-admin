@@ -1,12 +1,10 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_dashboard/flutter_dashboard.dart';
 import 'package:file_picker/file_picker.dart';
 
 // import 'package:csv/csv.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../../../models/Product.dart';
 import '../../../../../models/ProductCategory.dart';
@@ -291,14 +289,7 @@ class ProductsListingController extends GetxController {
         allowMultiple: false);
     if (csvFile != null) {
       //decode bytes back to utf8
-      var uuid = const Uuid();
       final bytes = utf8.decode(csvFile.files[0].bytes!);
-      Uint8List? doc = csvFile.files.first.bytes;
-      String filename = csvFile.files.first.name;
-      String nameForApi = AuthService.to.user.value!.id! +
-          filename +
-          uuid.v1().toString().substring(0, 10);
-      DataService.to.uploadCSV(csv: nameForApi, filebytes: doc);
       //from the csv plugin
 
       // rowsAsListOfValues = const CsvToListConverter().convert(bytes);
