@@ -418,6 +418,97 @@ class ShopListingView extends GetResponsiveView<ShopListingController> {
             ],
           ),
         ),
+        const SizedBox(width: 10),
+        MaterialButton(
+          onPressed: () async {
+            final TextEditingController reasonController = TextEditingController();
+            await Get.dialog(
+              AlertDialog(
+                content: SizedBox(
+                  width: Get.width * 0.3,
+                  height: Get.height * 0.35,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      Text(
+                        'Restrict this shop? The owner will be notified by email and in-app notification.',
+                        softWrap: true,
+                        textScaleFactor: Get.textScaleFactor,
+                        style: Theme.of(screen.context).textTheme.titleLarge?.copyWith(
+                              color: Theme.of(screen.context).primaryColor,
+                            ),
+                      ),
+                      TextField(
+                        controller: reasonController,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Reason (shown to the shop owner)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 20),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            AnimatedSubmitButton(
+                                textColor: Colors.white,
+                                width: 90,
+                                buttonText: 'Cancel',
+                                onPressed: () async {
+                                  Get.back();
+                                }),
+                            AnimatedSubmitButton(
+                                textColor: Colors.white,
+                                color: Colors.orange,
+                                width: 90,
+                                buttonText: 'Restrict',
+                                onPressed: () async {
+                                  await controller.restrictshop(
+                                    controller.shopdetails.value.id!,
+                                    reasonController.text.trim(),
+                                  );
+                                  controller.showShopDetails(false);
+                                }),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+            Get.back();
+          },
+          height: 50,
+          minWidth: 120,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8.0),
+            side: const BorderSide(
+              color: Colors.orange,
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                IconlyLight.shield_done,
+                size: 14,
+                color: Colors.orange,
+              ),
+              const SizedBox(
+                width: 10,
+              ),
+              Text(
+                'Restrict Shop',
+                textScaleFactor: Get.textScaleFactor,
+                style: DefaultTextStyle.of(screen.context).style.copyWith(
+                      color: Colors.orange,
+                      fontSize: 14,
+                    ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

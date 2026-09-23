@@ -210,13 +210,13 @@ class DataService extends GetxService {
 
   /// Shops belonging to the signed-in Region Admin (`UserType.MERCHANT`),
   /// resolved via `Regions.RegionHeadID` — `Regions` is the canonical
-  /// region↔shop edge (see [FetchService.fetchAllMERCANTS]). This used to
-  /// have four separate bugs that meant it could never actually return a
-  /// populated shop: a `List` cast onto a `String?` variable, a
-  /// `!= Null` check that compared against the *type* `Null` instead of
-  /// the value `null` (always true, so it always tried to read a
-  /// possibly-nonexistent doc), and a `Future<Users>` cast directly `as
-  /// Users` instead of being awaited — all fixed below.
+  /// region↔shop edge (see [FetchService.fetchAllMERCANTS]). A prior fix
+  /// pass here addressed a `!= Null` type check and an un-awaited
+  /// `Future<Users>` cast, but missed a tear-off: `.shops` (no `()`) is a
+  /// method reference, not the list, so casting it `as List<dynamic>`
+  /// threw immediately and was swallowed by the catch block below,
+  /// silently returning an empty list — this is why Region Admins saw a
+  /// blank Shop Listing regardless of their actual `Regions` data.
   Future<List<Map<Shop, Users?>>> FetchShopIds({
     String? userId,
   }) async {
@@ -228,11 +228,7 @@ class DataService extends GetxService {
         UserType? userType = AuthService.to.user.value!.user_type;
         var UserID = AuthService.to.user.value!.id;
         List<String?> shopIDs = [];
-        List<String?> ShopsUnderMerchant =
-            (AuthService.to.user.value!.shops as List<dynamic>)
-                .map((e) => e as String?)
-                .toList();
-        shopIDs.addAll(ShopsUnderMerchant);
+        shopIDs.addAll(AuthService.to.user.value!.shops());
         if (userType == UserType.MERCHANT) {
           QuerySnapshot<Object?> querySnapshot =
               await RegionDB.where("RegionHeadID", isEqualTo: UserID).get();

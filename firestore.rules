@@ -85,12 +85,41 @@ service cloud.firestore {
     // Public storefront catalog: anyone can browse, including guests
     // before sign-in (the client app supports a "Skip Sign In" flow).
     // Only staff accounts can edit.
-    match /Shops/{id} { allow read: if true; allow write: if isStaff(); }
+    //
+    // Shops.create is deliberately narrower than plain isStaff(): the only
+    // code path that creates a Shops doc at all is a shop owner's own
+    // self-service onboarding (see docs/... onboarding wizard), so create
+    // requires self-ownership from the first write - there is no
+    // legitimate "staff creates a shop on someone else's behalf" flow to
+    // preserve. Update stays under isShopOwner()/isStaff() as before, for
+    // existing admin-side editing of shops that already exist.
+    match /Shops/{id} {
+      allow read: if true;
+      allow create: if isStaff() && request.resource.data.get('shopAdmin', '') == request.auth.uid;
+      allow update: if isShopOwner(id) || isStaff();
+      allow delete: if isStaff();
+    }
     match /ShopCategories/{id} { allow read: if true; allow write: if isStaff(); }
     match /Category/{id} { allow read: if true; allow write: if isStaff(); }
-    match /Products/{id} { allow read: if true; allow write: if isStaff(); }
+    // Create is scoped to "a shop admin creating a product under their own
+    // shop" - staff-wide product moderation (update/delete) is left as-is
+    // since a shop admin's own product creation is the only new-doc path
+    // this narrows without any confirmed existing use of staff creating
+    // products on another shop's behalf. Fully region-scoping this would
+    // need a regionId field on Users, which doesn't exist yet - noted as a
+    // fast-follow, not done here.
+    match /Products/{id} {
+      allow read: if true;
+      allow create: if isPlatformAdmin() ||
+        (isStaff() &&
+          get(/databases/$(database)/documents/Shops/$(request.resource.data.shopId)).data.get('shopAdmin', '') == request.auth.uid);
+      allow update, delete: if isStaff();
+    }
     match /Banners/{id} { allow read: if true; allow write: if isStaff(); }
-    match /Regions/{id} { allow read: if true; allow write: if isStaff(); }
+    // No UI anywhere writes Regions today (confirmed by a full-repo
+    // search) - tightened from a blanket isStaff() to platform-admin-only
+    // since nothing legitimate relies on broader access.
+    match /Regions/{id} { allow read: if true; allow write: if isPlatformAdmin(); }
     match /Countries/{id} { allow read: if true; allow write: if isStaff(); }
 
     // Platform-wide settings (currently just delivery.radiusKm - see
@@ -101,10 +130,41 @@ service cloud.firestore {
       allow write: if isPlatformAdmin();
     }
 
+    // Super-admin-configured marketing campaigns (see the Promotions admin
+    // UI and sendScheduledPromotionalCampaigns in functions/index.js).
+    // Recipient email addresses aren't stored here, only resolved at send
+    // time - not public, staff-wide-write isn't appropriate either since
+    // this is a platform-wide broadcast tool, not per-shop content.
+    match /PromotionalCampaigns/{id} {
+      allow read, write: if isPlatformAdmin();
+    }
+
+    // Written only by Cloud Functions/Trigger Email-triggering client code
+    // (never read back by any UI) - same access as the rest of the
+    // internal, staff-only surface covered by the catch-all below, listed
+    // here explicitly for clarity since it's new and easy to miss.
+    match /mail/{id} {
+      allow read, write: if isStaff();
+    }
+
     // Every signed-in user manages only their own profile; staff can
     // manage any (customer lookups, staff account management).
+    //
+    // create/update are split from read specifically to close a
+    // self-escalation hole: without the userType checks below, a brand
+    // new user could create their OWN Users doc with userType: 'ADMIN'
+    // (isOwner() alone said yes), which then makes isStaff() true for
+    // them and unlocks nearly everything else in this file. A
+    // self-registering user (the new sign-up flow) may only ever create
+    // themselves as SHOP_ADMIN; any elevated role still has to be granted
+    // by an existing staff member. update additionally blocks the
+    // companion loophole of create-as-SHOP_ADMIN-then-self-promote.
     match /Users/{userId} {
-      allow read, write: if isOwner(userId) || isStaff();
+      allow read: if isOwner(userId) || isStaff();
+      allow create: if (isOwner(userId) && request.resource.data.get('userType', '') == 'SHOP_ADMIN') || isStaff();
+      allow update: if isStaff() ||
+        (isOwner(userId) && request.resource.data.get('userType', '') == resource.data.get('userType', ''));
+      allow delete: if isStaff();
     }
 
     // A rider's operational data - online/offline, last known location,

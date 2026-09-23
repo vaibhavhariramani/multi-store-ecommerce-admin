@@ -233,6 +233,21 @@ class ShopListingController extends GetxController {
     _fetchAllShops();
   }
 
+  /// Reversible suspension - the shop owner is emailed and gets an in-app
+  /// notification (see UpdateService.restrictShop/_notifyShopOwner).
+  Future<void> restrictshop(String shopId, String reason) async {
+    isLoading(true);
+    allShops1.clear();
+    await UpdateService.to.restrictShop(shopId: shopId, reason: reason);
+    isLoading(false);
+    Get.snackbar(
+      "Shop Restricted",
+      "The shop owner has been notified by email and in-app notification.",
+      duration: Duration(seconds: 5),
+    );
+    _fetchAllShops();
+  }
+
   @override
   void onReady() {
     _fetchData();

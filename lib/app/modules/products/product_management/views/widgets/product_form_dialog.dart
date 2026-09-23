@@ -73,12 +73,16 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
       value: (widget.existing?.count ?? 0).toString(),
       validators: [Validators.required],
     ),
+    // Defaults to "available immediately, no particular expiry" on
+    // create, rather than forcing every new product through the date
+    // picker just to publish it - both remain editable for the merchant
+    // who does want to schedule something.
     'available_from': FormControl<DateTime>(
-      value: widget.existing?.available_from,
+      value: widget.existing?.available_from ?? DateTime.now(),
       validators: [Validators.required],
     ),
     'expiry_date': FormControl<DateTime>(
-      value: widget.existing?.expires_on,
+      value: widget.existing?.expires_on ?? DateTime.now().add(const Duration(days: 365)),
       validators: [Validators.required],
     ),
   });

@@ -186,6 +186,17 @@ class _RoleDashboard extends StatelessWidget {
             ),
           ),
           SliverVisibility(
+            visible: !deletionStatusController.isVisible.value && controller.isShopRestricted.value,
+            sliver: PaddingWrapper(
+              isSliverItem: true,
+              horizontalPadding: AppSpacing.xl,
+              topPadding: AppSpacing.lg,
+              child: SliverToBoxAdapter(
+                child: _ShopRestrictedBanner(reason: controller.restrictionReason.value),
+              ),
+            ),
+          ),
+          SliverVisibility(
             visible: !deletionStatusController.isVisible.value,
             sliver: PaddingWrapper(
               isSliverItem: true,
@@ -240,6 +251,57 @@ class _RoleDashboard extends StatelessWidget {
               ),
             ),
           const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xxl)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown to a Shop Admin whose shop a region admin has restricted (see
+/// UpdateService.restrictShop / HomeController.isShopRestricted) - the
+/// owner is also emailed and gets a Notifications doc at the same time
+/// the restriction is applied, but this banner is what actually guarantees
+/// they see it, since there's no dedicated in-app notification inbox yet.
+class _ShopRestrictedBanner extends StatelessWidget {
+  final String reason;
+  const _ShopRestrictedBanner({required this.reason});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppSemanticColors.dangerBg,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppSemanticColors.danger),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.warning_amber_rounded, color: AppSemanticColors.danger),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your shop has been suspended',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700, color: AppSemanticColors.danger),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  reason.isNotEmpty
+                      ? 'Reason: $reason'
+                      : 'Contact Local Bazaar support for more details.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppSemanticColors.danger),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

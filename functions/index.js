@@ -1,5 +1,6 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { defineSecret } = require("firebase-functions/params");
 const admin = require("firebase-admin");
 
@@ -592,3 +593,89 @@ exports.notifyNearbyRidersOnReadyForPickup = onDocumentUpdated(
     });
   }
 );
+
+/**
+ * Resolves a PromotionalCampaigns audience to a list of recipient emails.
+ * `Users` has no `regionId`/reliable `Country` field for shop admins (only
+ * staff roles like COUNTRY_HEAD/MERCHANT are ever given one) - see
+ * lib/services/fetch_data.dart's own doc comments in the Flutter client -
+ * so "by region"/"by country" targeting goes through `Shops` (which does
+ * have both, denormalized at shop-creation time) and follows each shop's
+ * `shopAdmin` back to its `Users` doc, rather than querying `Users`
+ * directly by a field it doesn't reliably carry.
+ */
+async function resolveCampaignAudience(db, campaign) {
+  const emails = new Set();
+
+  async function addFromShopAdmins(shopsSnap) {
+    const shopAdminIds = [
+      ...new Set(shopsSnap.docs.map((d) => d.data().shopAdmin).filter(Boolean)),
+    ];
+    for (const uid of shopAdminIds) {
+      const userSnap = await db.collection("Users").doc(uid).get();
+      const email = userSnap.exists ? userSnap.data().email : null;
+      if (email) emails.add(email);
+    }
+  }
+
+  if (campaign.audienceScope === "all_shop_admins") {
+    const usersSnap = await db.collection("Users").where("userType", "==", "SHOP_ADMIN").get();
+    usersSnap.forEach((doc) => {
+      const email = doc.data().email;
+      if (email) emails.add(email);
+    });
+  } else if (campaign.audienceScope === "by_region" && campaign.regionId) {
+    const shopsSnap = await db.collection("Shops").where("regionId", "==", campaign.regionId).get();
+    await addFromShopAdmins(shopsSnap);
+  } else if (campaign.audienceScope === "by_country" && campaign.country) {
+    const shopsSnap = await db.collection("Shops").where("Country", "==", campaign.country).get();
+    await addFromShopAdmins(shopsSnap);
+  }
+
+  return [...emails];
+}
+
+/**
+ * Super-admin-configured marketing emails (see the Promotions admin UI in
+ * the Flutter client). Runs every 15 minutes, finds campaigns whose
+ * `scheduledAt` has passed and are still `status: "scheduled"`, resolves
+ * their audience, and queues one `mail` doc per recipient for the Trigger
+ * Email extension to actually send - this function only ever queues, it
+ * doesn't send mail itself (no SMTP/email SDK is wired up in this
+ * codebase; that's the extension's job).
+ */
+exports.sendScheduledPromotionalCampaigns = onSchedule("every 15 minutes", async () => {
+  const db = admin.firestore();
+  const now = admin.firestore.Timestamp.now();
+  const dueSnap = await db
+    .collection("PromotionalCampaigns")
+    .where("status", "==", "scheduled")
+    .where("scheduledAt", "<=", now)
+    .get();
+
+  for (const doc of dueSnap.docs) {
+    const campaign = doc.data();
+    try {
+      const recipients = await resolveCampaignAudience(db, campaign);
+      const batch = db.batch();
+      for (const email of recipients) {
+        const mailRef = db.collection("mail").doc();
+        batch.set(mailRef, {
+          to: [email],
+          message: { subject: campaign.subject, html: campaign.htmlBody },
+        });
+      }
+      batch.update(doc.ref, {
+        status: "sent",
+        sentAt: admin.firestore.FieldValue.serverTimestamp(),
+        recipientCount: recipients.length,
+      });
+      await batch.commit();
+    } catch (e) {
+      await doc.ref.update({
+        status: "failed",
+        error: String(e),
+      });
+    }
+  }
+});

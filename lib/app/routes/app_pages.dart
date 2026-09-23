@@ -32,6 +32,8 @@ import '../utilities/contact_us/bindings/contact_us_binding.dart';
 import '../utilities/contact_us/views/contact_us_view.dart';
 import '../utilities/help/bindings/help_binding.dart';
 import '../utilities/help/views/help_view.dart';
+import '../utilities/promotions/promotions_binding.dart';
+import '../utilities/promotions/promotions_view.dart';
 import '../utilities/settings/bindings/settings_binding.dart';
 import '../utilities/settings/views/settings_view.dart';
 import '../utilities/team/team_binding.dart';
@@ -91,6 +93,12 @@ class AppPages {
       name: _Paths.TEAM,
       page: () => const TeamView(),
       binding: TeamBinding(),
+      middlewares: [EnsureAuthenticated()],
+    ),
+    GetPage(
+      name: _Paths.PROMOTIONS,
+      page: () => const PromotionsView(),
+      binding: PromotionsBinding(),
       middlewares: [EnsureAuthenticated()],
     ),
   ];
@@ -439,6 +447,31 @@ class AppPages {
         ),
         selectedIcon: Icon(
           IconlyBold.bag,
+          color: Theme.of(context).scaffoldBackgroundColor,
+        ),
+      ),
+      // Super-admin-only (see AuthService.enableOrDisableRoutes's ADMIN
+      // case) — a shop admin or region/country head never sees this in
+      // their nav even though it's listed unconditionally here, same as
+      // every other item in this list.
+      FlutterDashboardItem(
+        title: 'Promotions',
+        page: GetPage(
+          name: _Paths.PROMOTIONS,
+          page: () {
+            deletionStatusController.isVisible.value = false;
+            return const PromotionsView();
+          },
+          binding: PromotionsBinding(),
+          middlewares: [
+            EnsureAuthenticated(),
+          ],
+        ),
+        icon: const Icon(
+          IconlyLight.discovery,
+        ),
+        selectedIcon: Icon(
+          IconlyBold.discovery,
           color: Theme.of(context).scaffoldBackgroundColor,
         ),
       ),

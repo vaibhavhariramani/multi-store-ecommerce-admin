@@ -20,6 +20,7 @@ abstract class Routes {
   static const CUSTOMERS = _Paths.CUSTOMERS;
   static const SETTINGS = _Paths.SETTINGS;
   static const TEAM = _Paths.TEAM;
+  static const PROMOTIONS = _Paths.PROMOTIONS;
 }
 
 abstract class _Paths {
@@ -39,4 +40,5 @@ abstract class _Paths {
   static const CUSTOMERS = '/customers';
   static const SETTINGS = '/settings';
   static const TEAM = '/team';
+  static const PROMOTIONS = '/promotions';
 }

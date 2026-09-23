@@ -65,6 +65,14 @@ class HomeController extends GetxController {
   final RxList<Product> lowStockProducts = <Product>[].obs;
   final RxList<Product> expiringSoonProducts = <Product>[].obs;
 
+  /// Set when a region admin has restricted this Shop Admin's own shop
+  /// (see UpdateService.restrictShop) - HomeView shows this as a
+  /// persistent banner, since there's no other reliably-seen notification
+  /// surface for a shop admin in this panel today (the in-app
+  /// Notifications collection has no dedicated inbox UI yet).
+  final RxBool isShopRestricted = false.obs;
+  final RxString restrictionReason = ''.obs;
+
   static const int _lowStockThreshold = 5;
   static const int _expiringSoonWindowDays = 7;
 
@@ -153,6 +161,7 @@ class HomeController extends GetxController {
     await Future.wait([
       _loadOrderTrendAndAlerts(shopId),
       if (shopId != null) _loadStockAlerts(shopId),
+      if (shopId != null) _loadRestrictionStatus(shopId),
     ]);
 
     isLoadingChart(false);
@@ -219,6 +228,17 @@ class HomeController extends GetxController {
       newlyPlacedOrders.assignAll(placedOrders);
     } catch (e) {
       print('Error loading order trend: $e');
+    }
+  }
+
+  Future<void> _loadRestrictionStatus(String shopId) async {
+    try {
+      final DocumentSnapshot<Map<String, dynamic>> snap =
+          await _firestore.collection('Shops').doc(shopId).get();
+      isShopRestricted.value = snap.data()?['restricted'] == true;
+      restrictionReason.value = snap.data()?['restrictionReason']?.toString() ?? '';
+    } catch (e) {
+      print('Error loading shop restriction status: $e');
     }
   }
 

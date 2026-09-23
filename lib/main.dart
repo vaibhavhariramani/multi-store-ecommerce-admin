@@ -1,10 +1,15 @@
 import 'package:bot_toast/bot_toast.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_dashboard/flutter_dashboard.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:url_strategy/url_strategy.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'app/landing/landing_flow_app.dart';
 import 'app/routes/app_pages.dart';
 import 'app/utilities/settings/controllers/settings_controller.dart';
 import 'app/widgets/appbar_actions/go_to_live_store_button.dart';
@@ -29,11 +34,73 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  // Playwright's E2E suite (tests/e2e/) builds with
+  // --dart-define=USE_EMULATOR=true so sign-up/onboarding runs against the
+  // Firebase Emulator Suite instead of creating real accounts/data in the
+  // live project. Not read anywhere else - production builds simply don't
+  // pass this flag.
+  const bool useEmulator = bool.fromEnvironment('USE_EMULATOR', defaultValue: false);
+  if (useEmulator) {
+    await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
+    FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);
+    // Flutter web renders to a <canvas> by default - there's no real DOM
+    // for Playwright to find buttons/text in. Forcing semantics on
+    // exposes an accessibility DOM tree (real elements with ARIA
+    // roles/labels) that tests/e2e/*.spec.ts's getByRole/getByText
+    // selectors rely on. Only ever on for this same emulator-flagged
+    // build, never in production.
+    SemanticsBinding.instance.ensureSemantics();
+  }
   setPathUrlStrategy();
   await GetStorage.init();
   // await initHiveForFlutter();
   packageInfo = await PackageInfo.fromPlatform();
-  runApp(MaterialApp(home: RootApp()));
+
+  // The dashboard shell's own root-level routing (RootApp.overrideRootPage
+  // below) deliberately ignores the actual deep-linked path and always
+  // hardcodes either the dashboard or /login - a prior attempt to make it
+  // path-aware caused a runaway re-render loop that blanked the whole app
+  // (see the comment on overrideRootPage). So the public landing/sign-up/
+  // onboarding flow for logged-out visitors is decided here instead,
+  // before the dashboard shell is ever constructed, as a one-time
+  // synchronous check rather than a reactive callback that could re-fire.
+  // Reads the same GetStorage token key AuthService itself uses
+  // (see AuthService.readAuthToken/saveAuthToken) directly, since
+  // AuthService isn't registered with GetX until RootApp builds.
+  final bool hasSession = GetStorage().read('token') != null;
+  if (useEmulator && hasSession) {
+    // Confirmed live via the Playwright E2E suite: on a page load that
+    // expects to already be signed in (a cached token exists), Firebase
+    // Auth's own automatic persisted-session restore can still be
+    // in-flight against the Auth Emulator when the rest of the app
+    // starts - AuthService.getLogedInUserDetails() then reads Firestore
+    // using the cached uid immediately, with no Firebase-Auth-issued
+    // token attached yet, so firestore.rules' isOwner()/isStaff() reject
+    // it as unauthenticated. That read failure is treated the same as
+    // "no profile" (fail-closed by design), permanently leaving the
+    // dashboard on its unauthenticated-looking fallback (nav shows every
+    // item, role shows as "Unknown") since nothing retries it. Only ever
+    // waited out under the emulator flag - in production this restore is
+    // fast enough that the race isn't observable, per Firebase's normal
+    // web behavior.
+    try {
+      await FirebaseAuth.instance.authStateChanges().firstWhere((u) => u != null).timeout(
+            const Duration(seconds: 15),
+          );
+    } catch (_) {
+      // Fall through - AuthService's own existing fail-closed handling
+      // covers a session that genuinely never restores.
+    }
+  }
+  final String path = kIsWeb ? Uri.base.path : '/home';
+  final bool isLandingFlowPath =
+      path == '/' || path == '/signup' || path.startsWith('/onboarding');
+  final bool showLandingFlow =
+      isLandingFlowPath && !((path == '/' || path == '/signup') && hasSession);
+
+  runApp(MaterialApp(
+    home: showLandingFlow ? LandingFlowApp(initialPath: path) : RootApp(),
+  ));
 }
 
 class RootApp extends AppConfig {
