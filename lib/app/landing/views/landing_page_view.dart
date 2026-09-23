@@ -13,6 +13,33 @@ class LandingPageView extends StatelessWidget {
   const LandingPageView({Key? key, required this.onSignUp, required this.onLogIn})
       : super(key: key);
 
+  static const List<_OnboardingStep> _onboardingSteps = [
+    _OnboardingStep(
+      number: 1,
+      title: 'Sign up',
+      description: 'Enter your shop and contact details — you\'re signed in immediately, no waiting for approval.',
+      imageAsset: 'docs/screenshots/onboarding/02-sign-up.png',
+    ),
+    _OnboardingStep(
+      number: 2,
+      title: 'Set up your shop',
+      description: 'Pick your nearest market, then add your shop\'s name, address, hours, and branding.',
+      imageAsset: 'docs/screenshots/onboarding/05-shop-details.png',
+    ),
+    _OnboardingStep(
+      number: 3,
+      title: 'Add your first product',
+      description: 'List a product with a price and stock count to get your catalog started.',
+      imageAsset: 'docs/screenshots/onboarding/06-add-product.png',
+    ),
+    _OnboardingStep(
+      number: 4,
+      title: 'You\'re live',
+      description: 'Land straight on your own dashboard, ready to manage orders, customers, and your storefront.',
+      imageAsset: 'docs/screenshots/onboarding/08-dashboard.png',
+    ),
+  ];
+
   static const List<_Feature> _features = [
     _Feature(
       icon: Icons.storefront_rounded,
@@ -109,9 +136,96 @@ class LandingPageView extends StatelessWidget {
                 ),
               ),
             ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1100),
+                    child: Column(
+                      children: [
+                        Text(
+                          'From sign-up to your first sale, in four steps',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 32),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 24,
+                          runSpacing: 24,
+                          children: _onboardingSteps.map((s) => _OnboardingStepCard(step: s)).toList(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
             const SliverToBoxAdapter(child: SizedBox(height: 48)),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _OnboardingStep {
+  final int number;
+  final String title;
+  final String description;
+  final String imageAsset;
+  const _OnboardingStep({
+    required this.number,
+    required this.title,
+    required this.description,
+    required this.imageAsset,
+  });
+}
+
+class _OnboardingStepCard extends StatelessWidget {
+  final _OnboardingStep step;
+  const _OnboardingStepCard({required this.step});
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return SizedBox(
+      width: 240,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: AspectRatio(
+              aspectRatio: 16 / 10,
+              child: Container(
+                color: theme.cardColor,
+                child: Image.asset(step.imageAsset, fit: BoxFit.cover),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 12,
+                backgroundColor: theme.primaryColor,
+                child: Text(
+                  '${step.number}',
+                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(step.title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(step.description, style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor)),
+        ],
       ),
     );
   }

@@ -16,6 +16,11 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests/e2e',
+  // Documentation screenshots only make sense against the real deployed
+  // site (see playwright.live.config.ts) - the emulator run's known
+  // Auth-Emulator-plus-reload race (see signup-onboarding.spec.ts) would
+  // put a wrong "Unknown role" dashboard screenshot into the docs.
+  testIgnore: 'capture-screenshots.spec.ts',
   timeout: 60_000,
   fullyParallel: false,
   retries: 0,

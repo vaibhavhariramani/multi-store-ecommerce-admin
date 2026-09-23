@@ -24,9 +24,12 @@ the Emulator UI at `http://localhost:4000` while debugging), start them
 yourself first and Playwright will reuse the already-running instance
 locally (`reuseExistingServer` is only disabled in CI).
 
-## Known rough edges
+## Other suites in this directory
 
-This suite hasn't been run against a real browser yet — see the caveat
-comment at the top of `signup-onboarding.spec.ts`. The most likely thing
-to need adjustment after a first run is the two required date-picker
-fields in the "add a product" step.
+- `live-signup-onboarding.spec.ts` runs the same flow against the real
+  deployed site instead of the emulator (`playwright.live.config.ts`) -
+  creates real (harmless, clearly-named) production data; see its own
+  header comment for cleanup.
+- `capture-screenshots.spec.ts` walks the same live flow to regenerate the
+  onboarding screenshots used in the root `README.md` and the landing
+  page - same config, same cleanup step.

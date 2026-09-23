@@ -16,7 +16,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: 'live-signup-onboarding.spec.ts',
+  testMatch: ['live-signup-onboarding.spec.ts', 'capture-screenshots.spec.ts'],
   timeout: 90_000,
   fullyParallel: false,
   retries: 0,
