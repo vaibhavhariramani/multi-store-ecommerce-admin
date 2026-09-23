@@ -76,6 +76,13 @@ class AppTheme {
   static ThemeData get lightTheme => _lightTheme.copyWith(
         indicatorColor: Colors.green,
         primaryColor: const Color(0xff48BF91),
+        // White cards were sitting on a white scaffold, so every surface
+        // had to draw its own border or shadow just to be visible at all
+        // - which is why the panel read as a pile of outlined boxes. A
+        // faintly warm canvas behind white surfaces gives that hierarchy
+        // for free (see AppSurfaces).
+        scaffoldBackgroundColor: AppSurfaces.canvas,
+        canvasColor: AppSurfaces.canvas,
         appBarTheme: _appBarTheme.copyWith(
           titleTextStyle: ThemeData.light().appBarTheme.titleTextStyle?.apply(
                 fontFamily: GoogleFonts.poppins().fontFamily,
@@ -122,6 +129,11 @@ class AppTheme {
   static ThemeData get darkTheme => _darkTheme.copyWith(
         indicatorColor: AppColors.primaryColor,
         primaryColor: AppColors.primaryColor,
+        // Same hierarchy in dark mode, built from tinted near-blacks
+        // rather than inverting the light palette - a pure-black canvas
+        // under near-black cards has the same "no separation" problem.
+        scaffoldBackgroundColor: AppSurfaces.canvasDark,
+        canvasColor: AppSurfaces.canvasDark,
         appBarTheme: _appBarTheme.copyWith(
           titleTextStyle: ThemeData.dark().appBarTheme.titleTextStyle?.apply(
                 fontFamily: GoogleFonts.poppins().fontFamily,
@@ -153,10 +165,10 @@ class AppTheme {
               color: AppColors.white,
             ),
         cardTheme: cardTheme.copyWith(
-          color: AppColors.black,
+          color: AppSurfaces.surfaceDark,
         ),
         drawerTheme: drawerTheme.copyWith(
-          backgroundColor: AppColors.black,
+          backgroundColor: AppSurfaces.surfaceDark,
         ),
       );
 

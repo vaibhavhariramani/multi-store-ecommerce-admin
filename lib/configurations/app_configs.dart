@@ -37,8 +37,18 @@ abstract class AppConfig extends StatelessWidget {
       );
 
   static DrawerOptions drawerOptions(BuildContext context) => DrawerOptions(
-        selectedItemColor: const Color.fromARGB(255, 197, 236, 182),
-        selectedTextColor: Colors.green,
+        // The selected item used to be a washed mint fill with green
+        // text, which read as "disabled" more than "you are here", and
+        // sat on a drawer with no surface separation from the content.
+        // A soft brand tint with full-strength brand text and a
+        // token-radius tile makes the current page obvious without the
+        // nav shouting over the page it's framing.
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? AppSurfaces.surfaceDark
+            : AppSurfaces.surface,
+        selectedItemColor: Theme.of(context).primaryColor.withOpacity(0.12),
+        selectedTextColor: Theme.of(context).primaryColor,
+        unSelectedItemColor: Colors.transparent,
         footer: Align(
           alignment: AlignmentDirectional.bottomCenter,
           child: Padding(
@@ -59,16 +69,12 @@ abstract class AppConfig extends StatelessWidget {
                 Text(
                   '\u24B8 ${(_packageInfoData['appName'] ?? "").replaceAll("_", " ").replaceAll("-", " ").capitalize} - ${DateTime.now().year}',
                   textScaleFactor: Get.textScaleFactor,
-                  style: GoogleFonts.poppins().copyWith(
-                    fontSize: 12,
-                  ),
+                  style: AppText.caption.copyWith(color: AppColors.grey),
                 ),
                 Text(
-                  'Version ${_packageInfoData['version']?.replaceAll('.', '.')}',
+                  'Version ${_packageInfoData['version']}',
                   textScaleFactor: Get.textScaleFactor,
-                  style: GoogleFonts.poppins().copyWith(
-                    fontSize: 12,
-                  ),
+                  style: AppText.caption.copyWith(color: AppColors.grey),
                 ),
               ],
             ),
@@ -76,24 +82,33 @@ abstract class AppConfig extends StatelessWidget {
         ),
         centerHeaderLogo: true,
         overrideHeader: CustomDrawerHeader(),
-        listSpacing: 20,
+        // Tighter rhythm than the previous 20pt gaps: nav items belong to
+        // one list and should read as a list, not as separate buttons
+        // floating in whitespace.
+        listSpacing: 4,
         tilePadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 5,
+          horizontal: AppSpacing.md,
+          vertical: 2,
         ),
+        tileContentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
         tileShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10.0),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
         footerNavItems: AppPages.footerPages(context),
       );
 
+  /// Flat rather than floating-with-a-shadow. `elevation: 10` put a
+  /// heavy drop shadow under a rounded bar on every screen, which is the
+  /// single most template-looking thing in the shell - depth here should
+  /// come from the surface sitting on the canvas, not from a shadow.
   static AppBarOptions get rootAppBarOptions => AppBarOptions(
         floating: true,
         floatingOnMobile: true,
-        theme: AppBarTheme(
-          elevation: 10,
+        theme: const AppBarTheme(
+          elevation: 0,
+          scrolledUnderElevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)),
           ),
         ),
         showTitle: false,
