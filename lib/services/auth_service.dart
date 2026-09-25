@@ -97,11 +97,13 @@ class AuthService extends GetxService {
           "Dashboard", //Firstpage alsways need to be enabled - stays pinned first, rest alphabetical
           "Billing",
           "Customers",
-          "Master List",
           "Orders",
-          "Product Listing",
-          "Published Products",
-          "Scheduled Products",
+          // Must match the nav item's title in AppPages.allPages exactly -
+          // the old "Master List" / "Product Listing" / "Published
+          // Products" / "Scheduled Products" entries were merged into
+          // one Products page, and leaving only the old titles here is
+          // what dropped Products from the sidebar entirely.
+          "Products",
           "Storefront",
 
           // "Magazine",
@@ -198,11 +200,24 @@ class AuthService extends GetxService {
     Get.delete<ProductsListingController>();
   }
 
+  /// Whose data the shop-scoped controllers currently hold.
+  String? _controllersOwnerId;
+
   @override
   void onInit() {
     ever(user, (Users? _user) {
       if (_user != null) {
-        _resetShopScopedControllers();
+        // Only when the account actually changes. This used to run on
+        // every `user` emission - including the profile fetch that
+        // resolves on every page load - which deleted HomeController
+        // out from under a dashboard that was already on screen. Its
+        // binding had already run, so nothing re-created it, the next
+        // rebuild threw "HomeController not found", and release builds
+        // rendered the whole dashboard as a blank grey ErrorWidget.
+        if (_controllersOwnerId != null && _controllersOwnerId != _user.id) {
+          _resetShopScopedControllers();
+        }
+        _controllersOwnerId = _user.id;
         loggedUser = _user.user_type;
         userType(_user.user_type ?? UserType.ADMIN);
         _reapplyRoutesReliably(user.value!);
@@ -332,6 +347,10 @@ class AuthService extends GetxService {
     // the correct list anyway.)
     _storage.remove(_cachedRoleKey);
     Get.resetRootNavigator();
+    // After the navigator is torn down, so no mounted view is left
+    // reading a controller that's just been deleted.
+    _resetShopScopedControllers();
+    _controllersOwnerId = null;
     await Future.delayed(2.seconds, () {
       Get.rootDelegate.toNamed(Routes.LOGIN);
     });

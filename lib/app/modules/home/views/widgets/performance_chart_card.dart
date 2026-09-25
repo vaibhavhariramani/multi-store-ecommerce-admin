@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 
 import '../../../../../themes/app_theme.dart';
-import '../../../../widgets/components/common_card.dart';
-import '../../../../widgets/utils/shimmer_helper.dart';
+import '../../../../widgets/components/metric_card.dart';
 import '../../controllers/home_controller.dart';
 
 /// The dashboard's order-volume chart. Used to sit next to a date-range
@@ -13,60 +12,125 @@ import '../../controllers/home_controller.dart';
 /// now just says plainly what the chart actually shows.
 class PerformanceChartCard extends StatelessWidget {
   final List<ShopVisitorChartData> data;
+
+  /// Orders across the whole series, shown beside the title so the card
+  /// answers "how much?" before the reader has to scan twelve points.
+  final int total;
   final bool isLoading;
 
-  const PerformanceChartCard({Key? key, required this.data, required this.isLoading}) : super(key: key);
+  const PerformanceChartCard({
+    Key? key,
+    required this.data,
+    required this.total,
+    required this.isLoading,
+  }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
-    return CommonCard(
-      elevation: 0,
-      padding: const EdgeInsets.all(AppSpacing.lg),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
+      decoration: BoxDecoration(
+        color: AppSurfaces.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppSurfaces.border),
+        boxShadow: AppSurfaces.cardShadow,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Orders',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Order volume', style: AppText.sectionTitle.copyWith(color: AppColors.black)),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Orders placed per month, last 12 months',
+                      style: AppText.bodySmall.copyWith(color: AppColors.grey),
+                    ),
+                  ],
+                ),
+              ),
+              if (!isLoading)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '$total',
+                      style: AppText.metricValue.copyWith(fontSize: 24, color: AppColors.black),
+                    ),
+                    Text('orders in total', style: AppText.caption.copyWith(color: AppColors.grey)),
+                  ],
+                ),
+            ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            'Orders placed per month, last 12 months',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.grey),
-          ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.xl),
           SizedBox(
             height: 280,
-            child: isLoading
-                ? ShimmerHelper.buildBasicShimmer(height: 280)
-                : SfCartesianChart(
-                    plotAreaBorderWidth: 0,
-                    plotAreaBorderColor: Colors.transparent,
-                    primaryXAxis: CategoryAxis(
-                      isVisible: true,
-                      axisLine: AxisLine(width: 1, color: Theme.of(context).disabledColor),
-                      majorGridLines: const MajorGridLines(width: 0),
-                    ),
-                    primaryYAxis: NumericAxis(
-                      minimum: 0,
-                      axisLine: AxisLine(width: 1, color: Theme.of(context).disabledColor),
-                      majorGridLines: const MajorGridLines(width: 0),
-                    ),
-                    tooltipBehavior: TooltipBehavior(enable: true),
-                    series: <CartesianSeries<dynamic, dynamic>>[
-                      ColumnSeries<ShopVisitorChartData, String>(
-                        dataSource: data,
-                        xValueMapper: (ShopVisitorChartData d, _) => d.x,
-                        yValueMapper: (ShopVisitorChartData d, _) => d.y,
-                        name: 'Orders',
-                        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.sm)),
-                        color: Theme.of(context).primaryColor,
-                      ),
-                    ],
-                  ),
+            child: isLoading ? const SkeletonBar(height: 280, radius: AppRadius.md) : _chart(),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _chart() {
+    final TextStyle axisLabel = AppText.caption.copyWith(color: const Color(0xff98A2B3));
+    return SfCartesianChart(
+      plotAreaBorderWidth: 0,
+      margin: EdgeInsets.zero,
+      primaryXAxis: CategoryAxis(
+        labelStyle: axisLabel,
+        axisLine: const AxisLine(width: 0),
+        majorTickLines: const MajorTickLines(width: 0),
+        majorGridLines: const MajorGridLines(width: 0),
+        labelPlacement: LabelPlacement.onTicks,
+      ),
+      primaryYAxis: NumericAxis(
+        minimum: 0,
+        labelStyle: axisLabel,
+        axisLine: const AxisLine(width: 0),
+        majorTickLines: const MajorTickLines(width: 0),
+        majorGridLines: const MajorGridLines(
+          width: 1,
+          color: AppSurfaces.border,
+          dashArray: <double>[4, 4],
+        ),
+      ),
+      tooltipBehavior: TooltipBehavior(
+        enable: true,
+        color: AppInk.base,
+        textStyle: AppText.caption.copyWith(color: Colors.white),
+        format: 'point.x · point.y orders',
+        header: '',
+      ),
+      series: <CartesianSeries<ShopVisitorChartData, String>>[
+        SplineAreaSeries<ShopVisitorChartData, String>(
+          dataSource: data,
+          xValueMapper: (ShopVisitorChartData d, _) => d.x,
+          yValueMapper: (ShopVisitorChartData d, _) => d.y,
+          name: 'Orders',
+          animationDuration: 600,
+          borderColor: AppColors.brand,
+          borderWidth: 2.5,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppColors.brand.withOpacity(0.28), AppColors.brand.withOpacity(0.0)],
+          ),
+          markerSettings: const MarkerSettings(
+            isVisible: true,
+            height: 7,
+            width: 7,
+            color: Colors.white,
+            borderColor: AppColors.brand,
+            borderWidth: 2,
+          ),
+        ),
+      ],
     );
   }
 }

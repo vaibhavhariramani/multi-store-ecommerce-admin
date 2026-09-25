@@ -8,7 +8,7 @@ part 'light_theme.dart';
 part 'dark_theme.dart';
 
 class AppTheme {
-  static TextStyle globalFontStyle = GoogleFonts.poppins();
+  static TextStyle globalFontStyle = GoogleFonts.inter();
   static ThemeData get _lightTheme => ThemeData.light();
 
   static ThemeData get _darkTheme => ThemeData.dark();
@@ -28,15 +28,18 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
       );
 
-  static DrawerThemeData get drawerTheme => DrawerThemeData(
-        elevation: 20,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(30),
-        ),
+  /// flutter_dashboard reuses these for the content panel beside the
+  /// sidebar, not just the drawer: elevation 20 and a 30px radius are what
+  /// drew the page as one big shadowed box inside the window. Flat and
+  /// square lets the content sit directly on the canvas.
+  static DrawerThemeData get drawerTheme => const DrawerThemeData(
+        elevation: 0,
+        backgroundColor: AppInk.base,
+        shape: RoundedRectangleBorder(),
       );
 
   static final TextTheme globalTextTheme =
-      GoogleFonts.poppinsTextTheme().copyWith(
+      GoogleFonts.interTextTheme().copyWith(
     displayLarge: globalFontStyle.copyWith(
       fontSize: 30,
     ),
@@ -104,13 +107,13 @@ class AppTheme {
         cardColor: AppSurfaces.surface,
         appBarTheme: _appBarTheme.copyWith(
           titleTextStyle: ThemeData.light().appBarTheme.titleTextStyle?.apply(
-                fontFamily: GoogleFonts.poppins().fontFamily,
+                fontFamily: GoogleFonts.inter().fontFamily,
                 color: AppColors.black,
                 backgroundColor: AppColors.black,
                 decorationColor: AppColors.black,
               ),
           toolbarTextStyle: ThemeData.light().appBarTheme.titleTextStyle?.apply(
-                fontFamily: GoogleFonts.poppins().fontFamily,
+                fontFamily: GoogleFonts.inter().fontFamily,
                 color: AppColors.black,
                 backgroundColor: AppColors.black,
                 decorationColor: AppColors.black,
@@ -123,12 +126,12 @@ class AppTheme {
           backgroundColor: AppSurfaces.surface,
           surfaceTintColor: Colors.transparent,
         ),
-        textTheme: GoogleFonts.poppinsTextTheme().apply(
+        textTheme: GoogleFonts.interTextTheme().apply(
           displayColor: AppColors.black,
           bodyColor: AppColors.black,
           decorationColor: AppColors.black,
         ),
-        primaryTextTheme: GoogleFonts.poppinsTextTheme().apply(
+        primaryTextTheme: GoogleFonts.interTextTheme().apply(
           displayColor: AppColors.black,
           bodyColor: AppColors.black,
           decorationColor: AppColors.black,
@@ -144,15 +147,94 @@ class AppTheme {
         cardTheme: cardTheme.copyWith(
           color: AppSurfaces.surface,
         ),
-        drawerTheme: drawerTheme.copyWith(
-          backgroundColor: AppSurfaces.surface,
-        ),
+        drawerTheme: drawerTheme,
         tabBarTheme: TabBarTheme(
           labelColor: _lightTheme.scaffoldBackgroundColor,
           unselectedLabelColor: _lightTheme.disabledColor,
         ),
         disabledColor: AppColors.grey,
+        dividerColor: AppSurfaces.border,
+        dividerTheme: const DividerThemeData(color: AppSurfaces.border, thickness: 1, space: 1),
+        elevatedButtonTheme: ElevatedButtonThemeData(style: primaryButtonStyle),
+        filledButtonTheme: FilledButtonThemeData(style: primaryButtonStyle),
+        outlinedButtonTheme: OutlinedButtonThemeData(style: secondaryButtonStyle),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: AppColors.brandDeep,
+            textStyle: AppText.font(fontSize: 13.5, fontWeight: FontWeight.w600),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+          ),
+        ),
+        inputDecorationTheme: inputTheme,
+        dialogTheme: DialogTheme(
+          backgroundColor: AppSurfaces.elevated,
+          surfaceTintColor: Colors.transparent,
+          elevation: 12,
+          shadowColor: const Color(0xff101828).withOpacity(0.25),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
+          titleTextStyle: AppText.sectionTitle.copyWith(fontSize: 18, color: AppColors.black),
+        ),
+        tooltipTheme: TooltipThemeData(
+          decoration: BoxDecoration(
+            color: AppInk.base,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          textStyle: AppText.caption.copyWith(color: Colors.white),
+        ),
+        popupMenuTheme: PopupMenuThemeData(
+          color: AppSurfaces.elevated,
+          surfaceTintColor: Colors.transparent,
+          elevation: 8,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            side: const BorderSide(color: AppSurfaces.border),
+          ),
+        ),
       );
+
+  /// One primary button across the panel: deep brand fill, flat, with a
+  /// radius that matches inputs so a form's controls line up as a set.
+  static ButtonStyle get primaryButtonStyle => ElevatedButton.styleFrom(
+        backgroundColor: AppColors.brandDeep,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: AppSurfaces.border,
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        minimumSize: const Size(0, 42),
+        textStyle: AppText.font(fontSize: 13.5, fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      );
+
+  static ButtonStyle get secondaryButtonStyle => OutlinedButton.styleFrom(
+        foregroundColor: AppColors.black,
+        backgroundColor: AppSurfaces.surface,
+        side: const BorderSide(color: AppSurfaces.borderStrong),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        minimumSize: const Size(0, 42),
+        textStyle: AppText.font(fontSize: 13.5, fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      );
+
+  static InputDecorationTheme get inputTheme {
+    OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: c, width: w),
+        );
+    return InputDecorationTheme(
+      filled: true,
+      fillColor: AppSurfaces.surface,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      hintStyle: AppText.body.copyWith(color: const Color(0xff98A2B3)),
+      labelStyle: AppText.body.copyWith(color: AppColors.grey),
+      border: border(AppSurfaces.borderStrong),
+      enabledBorder: border(AppSurfaces.borderStrong),
+      focusedBorder: border(AppColors.brand, 1.6),
+      errorBorder: border(AppSemanticColors.danger),
+      focusedErrorBorder: border(AppSemanticColors.danger, 1.6),
+    );
+  }
 
   static ThemeData get darkTheme => _darkTheme.copyWith(
         indicatorColor: AppColors.primaryColor,
@@ -169,13 +251,13 @@ class AppTheme {
         ).copyWith(surface: AppSurfaces.surfaceDark),
         appBarTheme: _appBarTheme.copyWith(
           titleTextStyle: ThemeData.dark().appBarTheme.titleTextStyle?.apply(
-                fontFamily: GoogleFonts.poppins().fontFamily,
+                fontFamily: GoogleFonts.inter().fontFamily,
                 color: AppColors.white,
                 backgroundColor: AppColors.white,
                 decorationColor: AppColors.white,
               ),
           toolbarTextStyle: ThemeData.dark().appBarTheme.titleTextStyle?.apply(
-                fontFamily: GoogleFonts.poppins().fontFamily,
+                fontFamily: GoogleFonts.inter().fontFamily,
                 color: AppColors.white,
                 backgroundColor: AppColors.white,
                 decorationColor: AppColors.white,
@@ -184,12 +266,12 @@ class AppTheme {
                 color: AppColors.white,
               ),
         ),
-        textTheme: GoogleFonts.poppinsTextTheme().apply(
+        textTheme: GoogleFonts.interTextTheme().apply(
           displayColor: AppColors.white,
           bodyColor: AppColors.white,
           decorationColor: AppColors.white,
         ),
-        primaryTextTheme: GoogleFonts.poppinsTextTheme().apply(
+        primaryTextTheme: GoogleFonts.interTextTheme().apply(
           displayColor: AppColors.white,
           bodyColor: AppColors.white,
           decorationColor: AppColors.white,
@@ -200,9 +282,7 @@ class AppTheme {
         cardTheme: cardTheme.copyWith(
           color: AppSurfaces.surfaceDark,
         ),
-        drawerTheme: drawerTheme.copyWith(
-          backgroundColor: AppSurfaces.surfaceDark,
-        ),
+        drawerTheme: drawerTheme,
       );
 
   static ThemeData get globalThemeData => ThemeData(

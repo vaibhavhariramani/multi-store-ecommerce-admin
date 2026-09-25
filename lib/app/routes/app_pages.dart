@@ -121,14 +121,12 @@ class AppPages {
   /// gap without forking the package.
   static Widget _navIcon(IconData icon) => Padding(
         padding: const EdgeInsets.only(right: AppSpacing.md),
-        child: Icon(icon, size: 20),
+        child: Icon(icon, size: 20, color: AppInk.textMuted),
       );
 
-  /// The selected icon used to be drawn in `scaffoldBackgroundColor`,
-  /// which worked only while that was white behind a saturated selected
-  /// tile. Now that the app canvas is a light neutral and the selected
-  /// tile is a soft brand tint, the icon takes the brand colour - the
-  /// same colour as the selected label beside it.
+  /// On the ink sidebar the selected icon takes the brand colour, which
+  /// is the one per-item signal the package lets us vary (labels all
+  /// share `selectedTextColor`).
   static Widget _navIconSelected(IconData icon, BuildContext context) => Padding(
         padding: const EdgeInsets.only(right: AppSpacing.md),
         child: Icon(icon, size: 20, color: AppColors.brand),
@@ -396,8 +394,8 @@ class AppPages {
           binding: CustomersBinding(),
           middlewares: [EnsureAuthenticated()],
         ),
-        icon: const Icon(Icons.people_outline),
-        selectedIcon: Icon(Icons.people, color: Theme.of(context).scaffoldBackgroundColor),
+        icon: _navIcon(Icons.people_outline),
+        selectedIcon: _navIconSelected(Icons.people, context),
       ),
       FlutterDashboardItem(
         title: 'Products',

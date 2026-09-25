@@ -37,22 +37,18 @@ abstract class AppConfig extends StatelessWidget {
       );
 
   static DrawerOptions drawerOptions(BuildContext context) => DrawerOptions(
-        // The selected item used to be a washed mint fill with green
-        // text, which read as "disabled" more than "you are here", and
-        // sat on a drawer with no surface separation from the content.
-        // A soft brand tint with full-strength brand text and a
-        // token-radius tile makes the current page obvious without the
-        // nav shouting over the page it's framing.
-        backgroundColor: Theme.of(context).brightness == Brightness.dark
-            ? AppSurfaces.surfaceDark
-            : AppSurfaces.surface,
-        selectedItemColor: AppColors.brand.withOpacity(0.12),
-        // The package applies `selectedTextColor` to every item, not just
-        // the selected one, so setting it to the brand colour turned the
-        // whole nav green and erased the "you are here" signal. Labels
-        // stay a neutral dark; selection is carried by the tinted tile
-        // and the brand-coloured icon beside it.
-        selectedTextColor: AppColors.black,
+        // A deep ink sidebar framing a light workspace: the chrome reads as
+        // chrome and the page as content, and the brand green has
+        // something to glow against. Same ink in dark mode, where it sits
+        // just below the dark canvas.
+        //
+        // The package applies `selectedTextColor` to every item's label
+        // and icon, not only the selected one, so it has to be a colour
+        // that works as the resting label. "You are here" comes from the
+        // lifted tile and the brand-coloured icon (see AppPages._navIcon).
+        backgroundColor: AppInk.base,
+        selectedItemColor: Colors.white.withOpacity(0.08),
+        selectedTextColor: AppInk.text,
         unSelectedItemColor: Colors.transparent,
         footer: Align(
           alignment: AlignmentDirectional.bottomCenter,
@@ -118,7 +114,8 @@ abstract class AppConfig extends StatelessWidget {
           backgroundColor: AppSurfaces.surface,
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)),
+            borderRadius: BorderRadius.all(Radius.circular(AppRadius.lg)),
+            side: BorderSide(color: AppSurfaces.border),
           ),
         ),
         showTitle: false,

@@ -10,6 +10,10 @@ class MetricCardData {
   final String label;
   final String value;
 
+  /// Identifies the metric at a glance. Drawn in a tinted chip that
+  /// takes the [emphasis] colour when the metric is the alert.
+  final IconData? icon;
+
   /// Period-over-period change, already computed. Positive is not
   /// automatically "good" (see [higherIsBetter]).
   final double? deltaPercent;
@@ -33,6 +37,7 @@ class MetricCardData {
   const MetricCardData({
     required this.label,
     required this.value,
+    this.icon,
     this.deltaPercent,
     this.deltaContext,
     this.higherIsBetter = true,
@@ -43,11 +48,13 @@ class MetricCardData {
   });
 }
 
-/// A dashboard metric: label, the number, how it moved, and a small
-/// shape showing how it got there. Replaces the previous pastel-tinted
-/// cards, where each metric got its own background colour purely for
-/// decoration - so colour said nothing, and the numbers themselves had
-/// no more weight than their labels.
+/// A dashboard metric: what it is, the number, how it moved, and a small
+/// shape showing how it got there.
+///
+///   [icon]                 [+12.5%]
+///   Orders this month
+///   128         ~~~sparkline~~~
+///   vs last month
 class MetricCard extends StatefulWidget {
   final MetricCardData data;
   const MetricCard({required this.data, Key? key}) : super(key: key);
@@ -64,6 +71,8 @@ class _MetricCardState extends State<MetricCard> {
     final MetricCardData d = widget.data;
     final bool interactive = d.onTap != null;
     final Color valueColor = d.emphasis ?? AppColors.black;
+    final Color accent = d.emphasis ?? AppColors.brandDeep;
+    final Color accentBg = d.emphasis?.withOpacity(0.10) ?? AppColors.brandSoft;
 
     return MouseRegion(
       cursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
@@ -72,27 +81,47 @@ class _MetricCardState extends State<MetricCard> {
       child: GestureDetector(
         onTap: d.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: const Duration(milliseconds: 200),
           curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.all(AppSpacing.xl),
+          transform: Matrix4.translationValues(0, _hover ? -3 : 0, 0),
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: AppSurfaces.surface,
             borderRadius: BorderRadius.circular(AppRadius.lg),
             border: Border.all(
-              color: _hover && interactive ? AppSurfaces.borderStrong : AppSurfaces.border,
+              color: _hover ? AppSurfaces.borderStrong : AppSurfaces.border,
             ),
+            boxShadow: _hover ? AppSurfaces.cardShadowHover : AppSurfaces.cardShadow,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              Row(
+                children: [
+                  if (d.icon != null)
+                    Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: accentBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(d.icon, size: 18, color: accent),
+                    ),
+                  const Spacer(),
+                  if (d.deltaPercent != null) _DeltaPill(data: d),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.lg),
               Text(
                 d.label,
                 style: AppText.metricLabel.copyWith(color: AppColors.grey),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: 6),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -108,11 +137,11 @@ class _MetricCardState extends State<MetricCard> {
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: SizedBox(
-                        height: 32,
+                        height: 34,
                         child: CustomPaint(
                           painter: _SparklinePainter(
                             points: d.trend!,
-                            color: (d.emphasis ?? Theme.of(context).primaryColor).withOpacity(0.85),
+                            color: d.emphasis ?? AppColors.brand,
                           ),
                         ),
                       ),
@@ -120,10 +149,13 @@ class _MetricCardState extends State<MetricCard> {
                   ],
                 ],
               ),
-              if (d.deltaPercent != null || d.footnote != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                _Footer(data: d),
-              ],
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                d.deltaPercent != null ? (d.deltaContext ?? '') : (d.footnote ?? ''),
+                style: AppText.caption.copyWith(color: AppColors.grey),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ],
           ),
         ),
@@ -159,27 +191,30 @@ class _MetricCardSkeletonState extends State<MetricCardSkeleton>
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.xl),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: AppSurfaces.surface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: AppSurfaces.border),
+        boxShadow: AppSurfaces.cardShadow,
       ),
       child: AnimatedBuilder(
         animation: _controller,
         builder: (BuildContext context, Widget? child) {
-          final double opacity = 0.35 + (_controller.value * 0.35);
+          final double opacity = 0.45 + (_controller.value * 0.4);
           return Opacity(opacity: opacity, child: child);
         },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: const [
-            _SkeletonBar(width: 88, height: 11),
-            SizedBox(height: AppSpacing.md),
-            _SkeletonBar(width: 120, height: 30),
-            SizedBox(height: AppSpacing.md),
-            _SkeletonBar(width: 104, height: 11),
+            SkeletonBar(width: 36, height: 36, radius: 10),
+            SizedBox(height: AppSpacing.lg),
+            SkeletonBar(width: 96, height: 13),
+            SizedBox(height: 6),
+            SkeletonBar(width: 120, height: 33),
+            SizedBox(height: AppSpacing.sm),
+            SkeletonBar(width: 104, height: 12),
           ],
         ),
       ),
@@ -187,10 +222,13 @@ class _MetricCardSkeletonState extends State<MetricCardSkeleton>
   }
 }
 
-class _SkeletonBar extends StatelessWidget {
-  final double width;
+/// A plain placeholder block, for skeletons shaped like their content.
+class SkeletonBar extends StatelessWidget {
+  final double? width;
   final double height;
-  const _SkeletonBar({required this.width, required this.height});
+  final double radius;
+  const SkeletonBar({Key? key, this.width, required this.height, this.radius = 6})
+      : super(key: key);
 
   @override
   Widget build(BuildContext context) {
@@ -198,29 +236,20 @@ class _SkeletonBar extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: AppSurfaces.border,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        color: const Color(0xffEDEFF3),
+        borderRadius: BorderRadius.circular(radius),
       ),
     );
   }
 }
 
-class _Footer extends StatelessWidget {
+class _DeltaPill extends StatelessWidget {
   final MetricCardData data;
-  const _Footer({required this.data});
+  const _DeltaPill({required this.data});
 
   @override
   Widget build(BuildContext context) {
-    final double? delta = data.deltaPercent;
-    if (delta == null) {
-      return Text(
-        data.footnote ?? '',
-        style: AppText.caption.copyWith(color: AppColors.grey),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      );
-    }
-
+    final double delta = data.deltaPercent!;
     final bool flat = delta.abs() < 0.05;
     final bool rising = delta > 0;
     // Colour reflects whether the movement is good for this metric, not
@@ -228,33 +257,37 @@ class _Footer extends StatelessWidget {
     final Color color = flat
         ? AppColors.grey
         : (rising == data.higherIsBetter ? AppSemanticColors.success : AppSemanticColors.danger);
+    final Color bg = flat
+        ? AppSurfaces.subtle
+        : (rising == data.higherIsBetter ? AppSemanticColors.successBg : AppSemanticColors.dangerBg);
 
-    return Row(
-      children: [
-        Icon(
-          flat
-              ? Icons.remove_rounded
-              : (rising ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded),
-          size: 14,
-          color: color,
-        ),
-        const SizedBox(width: 4),
-        Text(
-          flat ? 'No change' : '${delta.abs().toStringAsFixed(1)}%',
-          style: AppText.caption.copyWith(color: color, fontWeight: FontWeight.w600),
-        ),
-        if (data.deltaContext != null) ...[
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              data.deltaContext!,
-              style: AppText.caption.copyWith(color: AppColors.grey),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            flat
+                ? Icons.remove_rounded
+                : (rising ? Icons.trending_up_rounded : Icons.trending_down_rounded),
+            size: 14,
+            color: color,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            flat ? 'No change' : '${delta.abs().toStringAsFixed(1)}%',
+            style: AppText.caption.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
-      ],
+      ),
     );
   }
 }
@@ -276,15 +309,23 @@ class _SparklinePainter extends CustomPainter {
     final double range = (maxY - minY).abs() < 0.0001 ? 1 : maxY - minY;
     final double stepX = size.width / (points.length - 1);
 
-    final Path line = Path();
-    for (int i = 0; i < points.length; i++) {
-      final double x = stepX * i;
-      // A flat series sits on the baseline rather than pinning to the
-      // top of the box, which would read as "at maximum".
-      final double normalized = (points[i] - minY) / range;
-      final double y = size.height - (normalized * size.height);
-      i == 0 ? line.moveTo(x, y) : line.lineTo(x, y);
+    // Smoothed with midpoint quadratic curves: a jagged polyline at this
+    // size reads as noise rather than as a direction.
+    final List<Offset> pts = [
+      for (int i = 0; i < points.length; i++)
+        Offset(
+          stepX * i,
+          // A flat series sits on the baseline rather than pinning to the
+          // top of the box, which would read as "at maximum".
+          size.height - ((points[i] - minY) / range) * (size.height - 2) - 1,
+        ),
+    ];
+    final Path line = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (int i = 1; i < pts.length; i++) {
+      final Offset mid = Offset((pts[i - 1].dx + pts[i].dx) / 2, (pts[i - 1].dy + pts[i].dy) / 2);
+      line.quadraticBezierTo(pts[i - 1].dx, pts[i - 1].dy, mid.dx, mid.dy);
     }
+    line.lineTo(pts.last.dx, pts.last.dy);
 
     final Path fill = Path.from(line)
       ..lineTo(size.width, size.height)
@@ -297,7 +338,7 @@ class _SparklinePainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [color.withOpacity(0.18), color.withOpacity(0)],
+          colors: [color.withOpacity(0.22), color.withOpacity(0)],
         ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
     );
 
@@ -306,10 +347,13 @@ class _SparklinePainter extends CustomPainter {
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8
+        ..strokeWidth = 2
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
+
+    canvas.drawCircle(pts.last, 3, Paint()..color = color);
+    canvas.drawCircle(pts.last, 6, Paint()..color = color.withOpacity(0.18));
   }
 
   @override

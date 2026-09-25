@@ -13,66 +13,118 @@ import '../../themes/app_theme.dart';
 /// rather than buried behind the avatar menu.
 class CustomDrawerHeader extends FlutterDashboardDrawerHeaderDelegate {
   @override
-  double get height => Get.context!.isPhone ? 104 : 116;
+  double get height => Get.context!.isPhone ? 132 : 144;
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xl, AppSpacing.lg, AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: Theme.of(context).drawerTheme.backgroundColor,
-        border: Border(bottom: BorderSide(color: _borderColor(context))),
-      ),
-      child: Row(
+      color: AppInk.base,
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xl, AppSpacing.lg, AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Theme.of(context).primaryColor,
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-            ),
-            child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 20),
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xff5FD3A5), AppColors.brandDeep],
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.brand.withOpacity(0.35),
+                      blurRadius: 14,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 19),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Text(
+                'Local Bazaar',
+                style: AppText.cardTitle.copyWith(
+                  fontSize: 15.5,
+                  color: AppInk.textStrong,
+                  letterSpacing: -0.2,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Obx(() {
-              final String role = _roleLabel(AuthService.to.userType.value);
-              final String name = AuthService.to.user.value?.fullname ?? '';
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+          const Spacer(),
+          // Who is signed in, and as what - the panel is role-scoped, so
+          // this belongs where it is always visible.
+          Obx(() {
+            final String role = _roleLabel(AuthService.to.userType.value);
+            final String name = AuthService.to.user.value?.fullname ?? '';
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppInk.raised,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: AppInk.border),
+              ),
+              child: Row(
                 children: [
-                  Text(
-                    'Local Bazaar',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.cardTitle.copyWith(
-                      fontSize: 15,
-                      color: Theme.of(context).textTheme.titleMedium?.color,
+                  CircleAvatar(
+                    radius: 14,
+                    backgroundColor: AppColors.brand.withOpacity(0.18),
+                    child: Text(
+                      _initials(name.isEmpty ? role : name),
+                      style: AppText.caption.copyWith(
+                        color: AppColors.brand,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    name.isEmpty ? role : '$role · $name',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.caption.copyWith(color: AppColors.grey),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          name.isEmpty ? role : name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.bodySmall.copyWith(
+                            color: AppInk.textStrong,
+                            fontWeight: FontWeight.w600,
+                            height: 1.2,
+                          ),
+                        ),
+                        if (name.isNotEmpty)
+                          Text(
+                            role,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption.copyWith(color: AppInk.textMuted, height: 1.3),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
-              );
-            }),
-          ),
+              ),
+            );
+          }),
         ],
       ),
     );
   }
 
-  Color _borderColor(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-          ? AppSurfaces.borderDark
-          : AppSurfaces.border;
+  String _initials(String text) {
+    final List<String> parts =
+        text.trim().split(RegExp(r'\s+')).where((String p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return (parts.first[0] + parts.last[0]).toUpperCase();
+  }
 
   /// Mirrors the role names used elsewhere in the panel, in the wording a
   /// person would actually say rather than the enum's SCREAMING_CASE.

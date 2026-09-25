@@ -167,30 +167,32 @@ class HomeController extends GetxController {
     // below skip its shopId filter and pull every shop's OnlineOrders into
     // this admin's "New Orders" popup. Waiting for the resolved user first
     // means `userType` is always the real role by the time it's read here.
-    if (userService.user.value == null) {
-      await userService.user.stream.firstWhere((u) => u != null);
-    }
+    try {
+      if (userService.user.value == null) {
+        await userService.user.stream.firstWhere((u) => u != null);
+      }
 
-    final String? shopId = userType == UserType.SHOP_ADMIN
-        ? await FetchService.to.fetchShopId()
-        : null;
+      final String? shopId = userType == UserType.SHOP_ADMIN
+          ? await FetchService.to.fetchShopId()
+          : null;
 
-    if (userType == UserType.SHOP_ADMIN && shopId == null) {
       // Shop Admin with no resolvable shop: nothing to show, and
       // definitely not every other shop's orders/stock as a fallback.
+      if (userType == UserType.SHOP_ADMIN && shopId == null) return;
+
+      await Future.wait([
+        _loadOrderTrendAndAlerts(shopId),
+        if (shopId != null) _loadStockAlerts(shopId),
+        if (shopId != null) _loadRestrictionStatus(shopId),
+      ]);
+    } catch (e) {
+      print('Error loading dashboard: $e');
+    } finally {
+      // Always, so one failed read can't leave the metrics and chart
+      // stuck on their skeletons for the rest of the session.
       isLoadingChart(false);
       isLoadingAlerts(false);
-      return;
     }
-
-    await Future.wait([
-      _loadOrderTrendAndAlerts(shopId),
-      if (shopId != null) _loadStockAlerts(shopId),
-      if (shopId != null) _loadRestrictionStatus(shopId),
-    ]);
-
-    isLoadingChart(false);
-    isLoadingAlerts(false);
 
     if (newlyPlacedOrders.isNotEmpty && !_hasShownNewOrderPopup) {
       _hasShownNewOrderPopup = true;

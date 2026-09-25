@@ -37,27 +37,84 @@ class AppRadius {
 class AppSurfaces {
   AppSurfaces._();
 
-  static const Color canvas = Color(0xffF7F7F5);
+  static const Color canvas = Color(0xffF4F6F8);
   static const Color surface = Color(0xffFFFFFF);
   static const Color elevated = Color(0xffFFFFFF);
-  static const Color border = Color(0xffE6E5E0);
-  static const Color borderStrong = Color(0xffD2D1CA);
+  static const Color border = Color(0xffE4E7EC);
+  static const Color borderStrong = Color(0xffD0D5DD);
 
-  static const Color canvasDark = Color(0xff121212);
-  static const Color surfaceDark = Color(0xff1A1A1A);
-  static const Color elevatedDark = Color(0xff222222);
-  static const Color borderDark = Color(0xff2E2E2E);
+  /// A quieter fill inside a surface - table headers, input fills, the
+  /// track behind a segmented control.
+  static const Color subtle = Color(0xffF9FAFB);
 
-  /// The one shadow used in this panel, for genuinely floating surfaces
-  /// (menus, dialogs) - tinted rather than pure black so it sits in the
-  /// palette instead of greying everything under it.
+  static const Color canvasDark = Color(0xff0E1117);
+  static const Color surfaceDark = Color(0xff161B22);
+  static const Color elevatedDark = Color(0xff1F2630);
+  static const Color borderDark = Color(0xff2A313C);
+
+  /// Resting shadow for cards. Two tight, low-opacity layers: enough to
+  /// lift a card off the canvas without the soft grey halo of a single
+  /// large blur, which is what made the old cards look like floating tiles.
+  static List<BoxShadow> get cardShadow => [
+        BoxShadow(
+          color: const Color(0xff101828).withOpacity(0.04),
+          blurRadius: 2,
+          offset: const Offset(0, 1),
+        ),
+        BoxShadow(
+          color: const Color(0xff101828).withOpacity(0.05),
+          blurRadius: 12,
+          offset: const Offset(0, 4),
+        ),
+      ];
+
+  /// Shadow for a card under the pointer, paired with a small lift.
+  static List<BoxShadow> get cardShadowHover => [
+        BoxShadow(
+          color: const Color(0xff101828).withOpacity(0.06),
+          blurRadius: 4,
+          offset: const Offset(0, 2),
+        ),
+        BoxShadow(
+          color: const Color(0xff101828).withOpacity(0.09),
+          blurRadius: 24,
+          offset: const Offset(0, 12),
+        ),
+      ];
+
+  /// For genuinely floating surfaces (menus, dialogs) - tinted rather
+  /// than pure black so it sits in the palette instead of greying
+  /// everything under it.
   static List<BoxShadow> get overlayShadow => [
         BoxShadow(
-          color: const Color(0xff14140F).withOpacity(0.10),
+          color: const Color(0xff101828).withOpacity(0.12),
           blurRadius: 32,
           offset: const Offset(0, 12),
         ),
       ];
+}
+
+/// The sidebar and the dashboard hero sit on a deep ink rather than on
+/// the light canvas. A dark frame around a light workspace is the
+/// clearest single signal of "this is the product's chrome, that is your
+/// content", and it gives the brand green something to glow against.
+class AppInk {
+  AppInk._();
+
+  static const Color base = Color(0xff0B1220);
+  static const Color raised = Color(0xff131C2E);
+  static const Color border = Color(0xff1F2A3D);
+  static const Color text = Color(0xffC5CEDB);
+  static const Color textMuted = Color(0xff7D8BA1);
+  static const Color textStrong = Color(0xffF8FAFC);
+
+  /// Dashboard hero: ink shading into a deep brand green.
+  static const LinearGradient heroGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xff0B1220), Color(0xff0F2A2A), Color(0xff145943)],
+    stops: [0.0, 0.55, 1.0],
+  );
 }
 
 /// Text roles for the admin panel. Sizes and weights carry the hierarchy
@@ -67,47 +124,56 @@ class AppSurfaces {
 class AppText {
   AppText._();
 
+  /// Inter replaced Poppins: Poppins' round geometric forms read as a
+  /// consumer app, and its wide numerals made dense figures hard to scan.
+  /// Inter is built for UI at small sizes and has true tabular figures.
+  static TextStyle font({
+    double? fontSize,
+    FontWeight? fontWeight,
+    double? height,
+    double? letterSpacing,
+    Color? color,
+    List<FontFeature>? fontFeatures,
+  }) =>
+      GoogleFonts.inter(
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        height: height,
+        letterSpacing: letterSpacing,
+        color: color,
+        fontFeatures: fontFeatures,
+      );
+
   static TextStyle get pageTitle =>
-      GoogleFonts.poppins(fontSize: 26, fontWeight: FontWeight.w700, height: 1.2, letterSpacing: -0.4);
+      font(fontSize: 26, fontWeight: FontWeight.w700, height: 1.2, letterSpacing: -0.6);
 
   static TextStyle get sectionTitle =>
-      GoogleFonts.poppins(fontSize: 17, fontWeight: FontWeight.w600, height: 1.3);
+      font(fontSize: 16, fontWeight: FontWeight.w600, height: 1.3, letterSpacing: -0.2);
 
   static TextStyle get cardTitle =>
-      GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600, height: 1.3);
+      font(fontSize: 14, fontWeight: FontWeight.w600, height: 1.3, letterSpacing: -0.1);
 
-  static TextStyle get body =>
-      GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w400, height: 1.5);
+  static TextStyle get body => font(fontSize: 14, fontWeight: FontWeight.w400, height: 1.5);
 
-  static TextStyle get bodySmall =>
-      GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w400, height: 1.45);
+  static TextStyle get bodySmall => font(fontSize: 12.5, fontWeight: FontWeight.w400, height: 1.45);
 
-  static TextStyle get caption =>
-      GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.w400, height: 1.4);
+  static TextStyle get caption => font(fontSize: 11.5, fontWeight: FontWeight.w400, height: 1.4);
 
   /// Small, wide, uppercase - used above a page title to say which area
   /// of the product you're in without competing with the title itself.
-  static TextStyle get eyebrow => GoogleFonts.poppins(
-        fontSize: 10.5,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 1.4,
-      );
+  static TextStyle get eyebrow => font(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1.2);
 
   /// Dashboard numbers. Tabular figures so a column of values lines up
   /// on the decimal instead of jittering as digits change.
-  static TextStyle get metricValue => GoogleFonts.poppins(
+  static TextStyle get metricValue => font(
         fontSize: 30,
         fontWeight: FontWeight.w700,
         height: 1.1,
-        letterSpacing: -0.8,
+        letterSpacing: -1.0,
         fontFeatures: const [FontFeature.tabularFigures()],
       );
 
-  static TextStyle get metricLabel => GoogleFonts.poppins(
-        fontSize: 12.5,
-        fontWeight: FontWeight.w500,
-        height: 1.3,
-      );
+  static TextStyle get metricLabel => font(fontSize: 13, fontWeight: FontWeight.w500, height: 1.3);
 }
 
 /// Semantic colors for status chips, alerts, and data visualization —
@@ -117,14 +183,14 @@ class AppText {
 class AppSemanticColors {
   AppSemanticColors._();
 
-  static const Color info = Color(0xff2C71FF);
-  static const Color infoBg = Color(0xffE5F6FF);
-  static const Color success = Color(0xff1FAE5E);
-  static const Color successBg = Color(0xffD5E8CF);
-  static const Color warning = Color(0xffB4790C);
-  static const Color warningBg = Color(0xffFDF2E3);
-  static const Color danger = Color(0xffD8373B);
-  static const Color dangerBg = Color(0xffFBE7E7);
+  static const Color info = Color(0xff1570EF);
+  static const Color infoBg = Color(0xffEFF8FF);
+  static const Color success = Color(0xff079455);
+  static const Color successBg = Color(0xffECFDF3);
+  static const Color warning = Color(0xffB54708);
+  static const Color warningBg = Color(0xffFFFAEB);
+  static const Color danger = Color(0xffD92D20);
+  static const Color dangerBg = Color(0xffFEF3F2);
   static const Color neutral = Color(0xff6955BF);
   static const Color neutralBg = Color(0xffF6F3FF);
 }
