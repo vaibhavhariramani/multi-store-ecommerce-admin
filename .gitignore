@@ -66,3 +66,16 @@ playwright/.cache/
 .claude/
 .agents/
 skills-lock.json
+
+# Local tool state and secrets (never commit)
+CLAUDE.md
+CLAUDE.local.md
+*credentials*.txt
+*.jks
+*.keystore
+key.properties
+.env
+.env.*
+!.env.example
+*-firebase-adminsdk-*.json
+service-account*.json
