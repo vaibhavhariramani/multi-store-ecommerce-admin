@@ -37,7 +37,7 @@ dependencies:
   cupertino_icons: ^1.0.2
   get: ^4.6.6
   get_storage: ^2.1.1
-  firebase_core: ^3.8.0
+  firebase_core: ^3.15.2
   firebase_auth: ^5.3.4
   flutter_dashboard: 2.0.1
   bot_toast: ^4.1.3
