@@ -7,9 +7,9 @@
 **Put your local shop online in minutes.**<br>
 Onboarding, products, orders, billing, storefront and team roles for every merchant on a multi-store marketplace, in one Flutter web app.
 
-[![Deploy](https://github.com/vaibhavhariramani/VDS-Admin-Panel-Ecommerce-App/actions/workflows/deploy.yml/badge.svg?branch=getx-architecture)](https://github.com/vaibhavhariramani/VDS-Admin-Panel-Ecommerce-App/actions/workflows/deploy.yml) 
+[![Deploy](https://github.com/vaibhavhariramani/multi-store-ecommerce-admin/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/vaibhavhariramani/multi-store-ecommerce-admin/actions/workflows/deploy.yml) 
 [![Live](https://img.shields.io/badge/live-admin%20panel-0F9D6C?logo=firebase&logoColor=white)](https://local-bazaar-admin-panel.web.app) 
-[![License](https://img.shields.io/badge/license-all%20rights%20reserved-F4A261.svg)](#-licence-and-security)
+[![License](https://img.shields.io/badge/license-MIT-2A9D8F.svg)](#-licence-and-security)
 <br>
 [![Flutter](https://img.shields.io/badge/Flutter-3.29.2-02569B?logo=flutter&logoColor=white)](https://flutter.dev) 
 [![Dart](https://img.shields.io/badge/Dart-3.7-0175C2?logo=dart&logoColor=white)](https://dart.dev) 
@@ -29,7 +29,6 @@ Local Bazaar Admin is where local merchants run their shop online. A shop owner 
 
 It is one of three apps in the [Local Bazaar](https://github.com/vaibhavhariramani/local-bazaar) platform, and it owns the shared Firebase backend: the Firestore rules, indexes and Cloud Functions that the customer and rider apps also rely on live in this repository.
 
-> **Branch note.** This README describes the `getx-architecture` branch (the multi-store Local Bazaar admin). The default `main` branch is a different app: the single-store *the partner store* admin. See [Branches](#branches).
 
 ## ✨ Features
 
@@ -168,7 +167,7 @@ The live deployment uses the Firebase project `vaibhav-s-ecommerce-app`, shared 
 
 1. Create a project in the [Firebase console](https://console.firebase.google.com) and upgrade it to Blaze if you want Cloud Functions.
 2. Enable **Authentication** (Email/Password, plus Google or Facebook if you want them), **Cloud Firestore** and **Storage**.
-3. Point the app at it. This rewrites `lib/firebase_options.dart`:
+3. Point the app at it. This writes `lib/firebase_options.dart`, which is git-ignored, so every contributor generates their own:
    ```bash
    dart pub global activate flutterfire_cli
    flutterfire configure --project=<your-project-id> --platforms=web,android
@@ -198,9 +197,8 @@ Cloud Functions read no custom secrets on this branch. CI needs one GitHub secre
 ## 💻 Run locally
 
 ```bash
-git clone https://github.com/vaibhavhariramani/VDS-Admin-Panel-Ecommerce-App.git
-cd VDS-Admin-Panel-Ecommerce-App
-git checkout getx-architecture
+git clone https://github.com/vaibhavhariramani/multi-store-ecommerce-admin.git
+cd multi-store-ecommerce-admin
 flutter pub get
 flutter run -d chrome
 ```
@@ -251,7 +249,7 @@ firebase deploy --only hosting:local-bazaar-admin
 
 ## 🤝 Contributing
 
-1. Fork the repo and branch from `getx-architecture`.
+1. Fork the repo and branch from `main`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 2. Keep changes focused. Run `flutter analyze` and `flutter test` (with Flutter 3.29.2), and the Playwright suite if you touched sign-up or onboarding.
 3. Never commit service-account files, keystores, `.env` files or API secrets.
 4. Open a pull request that says what changed and how you tested it.
@@ -278,19 +276,12 @@ firebase deploy --only hosting:local-bazaar-admin
 ## 🔗 Related projects
 
 - [local-bazaar](https://github.com/vaibhavhariramani/local-bazaar): platform overview, architecture docs and landing page.
-- [Ecommerce-App-using-Flutter-and-Firebase](https://github.com/vaibhavhariramani/Ecommerce-App-using-Flutter-and-Firebase) (`getx_Architecture`): the customer app.
+- [multi-store-ecommerce-app](https://github.com/vaibhavhariramani/multi-store-ecommerce-app): the customer app.
 - [delivery-app-using-flutter](https://github.com/vaibhavhariramani/delivery-app-using-flutter): the rider app.
-
-## <a name="branches"></a>🌿 Branches
-
-| Branch | What it is |
-|---|---|
-| `getx-architecture` | Local Bazaar multi-store admin (this README). |
-| `main` | the partner store single-store admin. Different code and a different Firebase project. |
 
 ## 📄 Licence and security
 
-- **Licence:** this repository has no licence file yet, so all rights are reserved by the author.
+- **Licence:** [MIT](LICENSE).
 - **Security:** please do not open public issues for vulnerabilities. Contact the maintainer privately through [LinkedIn](https://www.linkedin.com/in/vaibhav-hariramani/).
 
 ---
