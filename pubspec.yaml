@@ -55,7 +55,7 @@ dependencies:
   iconly: ^1.0.1
   image_stack: ^2.1.1
   dropdown_button2: ^2.3.9
-  enum_to_string: ^2.0.1
+  enum_to_string: ^2.2.1
   cached_network_image: ^3.4.1
   syncfusion_flutter_charts: ^28.1.33
   syncfusion_flutter_datepicker: ^28.1.33
