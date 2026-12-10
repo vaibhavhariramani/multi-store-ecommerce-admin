@@ -1,7 +1,31 @@
 rules_version = '2';
 
+// Single source of truth for the shared Local Bazaar Firebase project
+// (vaibhav-s-ecommerce-app), used by the Admin, Client and Delivery apps.
+//
+// Role model
+// ----------
+// A user's role is Users/{uid}.userType. It is read here on every request
+// (not cached in a token), so a role change or revocation applies at once.
+// The field is locked down below: a user can only ever give themselves one
+// of the self-service roles (CUSTOMER, SHOP_ADMIN, RIDER), and only a
+// platform admin can grant or change any other role. Nothing a normal
+// client writes can raise a user above the access a fresh sign-up gets.
+//
+//   Platform admin   ADMIN, SUPERADMIN          everything
+//   Regional manager COUNTRY_HEAD, MERCHANT     every shop (not yet region-scoped)
+//   Oversight        the above + AFFILIATES     read-only cross-shop views
+//   Shop admin       SHOP_ADMIN                 ONLY shops they own
+//   Rider            RIDER                      only orders assigned to them
+//   Customer         no userType / CUSTOMER     own profile, own orders
+//
+// SHOP_ADMIN is self-service (anyone can sign up as one), so it is treated
+// as a per-shop role everywhere: it never grants access to another shop's
+// products, orders, bills, or to the platform's user directory.
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ---------- identity helpers ----------
 
     function isSignedIn() {
       return request.auth != null;
@@ -11,237 +35,318 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function staffRoles() {
-      return ['ADMIN', 'MERCHANT', 'SHOP_ADMIN', 'AFFILIATES', 'COUNTRY_HEAD', 'SUPERADMIN'];
-    }
-
-    // Mirrors the admin panel's own role check (Users/{uid}.userType,
-    // read client-side today in lib/services/auth_service.dart) - this
-    // makes that role model actually enforced server-side.
-    function isStaff() {
+    function myRole() {
       return isSignedIn() &&
-        exists(/databases/$(database)/documents/Users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/Users/$(request.auth.uid)).data.get('userType', 'CUSTOMER') in staffRoles();
+        exists(/databases/$(database)/documents/Users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/Users/$(request.auth.uid)).data.get('userType', 'CUSTOMER')
+        : 'CUSTOMER';
     }
 
-    // Re-derives storefront ownership from the Shops doc itself server-side
-    // - never trusts a shopId path segment the client supplied on its own.
-    //
-    // `shopAdmin` stays a single uid (changing it to an array would be a
-    // platform-wide migration touching every shop's data, just to support
-    // one shop having two admins) - `additionalAdmins` is an optional,
-    // additive array for the (currently rare) case of more than one owner.
-    // Missing on every shop that predates this, which is why both
-    // `.get('shopAdmin', '')` and `.get('additionalAdmins', [])` default to
-    // "nobody" rather than erroring on shops that don't have the field.
-    function isShopOwner(shopId) {
-      return isStaff() &&
-        exists(/databases/$(database)/documents/Shops/$(shopId)) &&
-        (
-          get(/databases/$(database)/documents/Shops/$(shopId)).data.get('shopAdmin', '') == request.auth.uid ||
-          request.auth.uid in get(/databases/$(database)/documents/Shops/$(shopId)).data.get('additionalAdmins', [])
-        );
+    // Roles a user may give themselves (on sign-up / onboarding).
+    function selfServiceRoles() {
+      return ['CUSTOMER', 'SHOP_ADMIN', 'RIDER'];
     }
 
     function isPlatformAdmin() {
-      return isSignedIn() &&
-        exists(/databases/$(database)/documents/Users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/Users/$(request.auth.uid)).data.get('userType', '') == 'ADMIN';
+      return myRole() in ['ADMIN', 'SUPERADMIN'];
     }
 
-    // A delivery rider (UserType.RIDER in the admin panel's own role
-    // model) — deliberately NOT included in staffRoles() above, since a
-    // rider should never get the broad "internal to the admin panel"
-    // access the final catch-all rule grants staff.
+    // Can manage any shop. Granted only by a platform admin.
+    function isShopManager() {
+      return myRole() in ['ADMIN', 'SUPERADMIN', 'COUNTRY_HEAD', 'MERCHANT'];
+    }
+
+    // Can read cross-shop data (orders, user directory, logs).
+    function isOversight() {
+      return myRole() in ['ADMIN', 'SUPERADMIN', 'COUNTRY_HEAD', 'MERCHANT', 'AFFILIATES'];
+    }
+
+    // Anyone who uses the admin panel at all (includes SHOP_ADMIN).
+    function isStaff() {
+      return myRole() in ['ADMIN', 'SUPERADMIN', 'COUNTRY_HEAD', 'MERCHANT', 'AFFILIATES', 'SHOP_ADMIN'];
+    }
+
     function isRider() {
-      return isSignedIn() &&
-        exists(/databases/$(database)/documents/Users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/Users/$(request.auth.uid)).data.get('userType', '') == 'RIDER';
+      return myRole() == 'RIDER';
     }
 
-    // Storefront Configuration Manager: a shop's own admin (or a platform
-    // admin) edits `draft`; `published` is what the separate Client App's
-    // per-shop storefront page reads, so it stays publicly readable like
-    // the rest of the storefront catalog below.
+    // ---------- shop scoping ----------
+
+    function shopDoc(shopId) {
+      return get(/databases/$(database)/documents/Shops/$(shopId));
+    }
+
+    // Ownership is re-derived from the Shops doc server-side; a shopId the
+    // client supplies is never trusted on its own.
+    function isShopOwner(shopId) {
+      return myRole() == 'SHOP_ADMIN' &&
+        shopId is string &&
+        exists(/databases/$(database)/documents/Shops/$(shopId)) &&
+        (
+          shopDoc(shopId).data.get('shopAdmin', '') == request.auth.uid ||
+          request.auth.uid in shopDoc(shopId).data.get('additionalAdmins', [])
+        );
+    }
+
+    function canManageShop(shopId) {
+      return isShopManager() || isShopOwner(shopId);
+    }
+
+    // For docs carrying a denormalized shopId: the existing doc and the
+    // new version must both belong to a shop the caller manages, so a shop
+    // admin can neither edit another shop's doc nor move one of theirs
+    // into another shop.
+    function canCreateForShop() {
+      return canManageShop(request.resource.data.get('shopId', ''));
+    }
+    function canUpdateForShop() {
+      return canManageShop(resource.data.get('shopId', '')) &&
+        canManageShop(request.resource.data.get('shopId', ''));
+    }
+    function canDeleteForShop() {
+      return canManageShop(resource.data.get('shopId', ''));
+    }
+
+    // ---------- storefront config ----------
+
     match /Shops/{shopId}/Storefront/draft {
-      allow read, write: if isShopOwner(shopId) || isPlatformAdmin();
+      allow read, write: if canManageShop(shopId);
     }
     match /Shops/{shopId}/Storefront/published {
       allow read: if true;
-      allow write: if isShopOwner(shopId) || isPlatformAdmin();
+      allow write: if canManageShop(shopId);
     }
 
-    // Uniqueness reservation for a shop's public store-URL slug
-    // (Shops/{id}.storeCode). Immutable once claimed - "change store code"
-    // is a client-side transaction that deletes the old reservation and
-    // creates a new one atomically, not an update.
+    // Public store-URL slug reservations. Immutable once claimed.
     match /StoreCodes/{code} {
       allow read: if true;
-      allow create: if isShopOwner(request.resource.data.shopId) || isPlatformAdmin();
-      allow delete: if isShopOwner(resource.data.shopId) || isPlatformAdmin();
+      allow create: if canManageShop(request.resource.data.get('shopId', ''));
+      allow delete: if canManageShop(resource.data.get('shopId', ''));
       allow update: if false;
     }
 
-    // Public storefront catalog: anyone can browse, including guests
-    // before sign-in (the client app supports a "Skip Sign In" flow).
-    // Only staff accounts can edit.
-    //
-    // Shops.create is deliberately narrower than plain isStaff(): the only
-    // code path that creates a Shops doc at all is a shop owner's own
-    // self-service onboarding (see docs/... onboarding wizard), so create
-    // requires self-ownership from the first write - there is no
-    // legitimate "staff creates a shop on someone else's behalf" flow to
-    // preserve. Update stays under isShopOwner()/isStaff() as before, for
-    // existing admin-side editing of shops that already exist.
+    // ---------- public catalog ----------
+
+    // Fields only a shop manager may change on a Shops doc: who owns it,
+    // where it sits in the region hierarchy, and moderation state.
+    function shopProtectedFields() {
+      return ['shopAdmin', 'regionId', 'Country', 'restricted',
+              'restrictionReason', 'restrictedAt', 'restrictedBy'];
+    }
+
     match /Shops/{id} {
       allow read: if true;
-      allow create: if isStaff() && request.resource.data.get('shopAdmin', '') == request.auth.uid;
-      allow update: if isShopOwner(id) || isStaff();
-      allow delete: if isStaff();
+      // Self-service onboarding: a shop admin creates a shop they own.
+      allow create: if isShopManager() ||
+        (myRole() == 'SHOP_ADMIN' &&
+          request.resource.data.get('shopAdmin', '') == request.auth.uid &&
+          request.resource.data.get('restricted', false) == false);
+      allow update: if isShopManager() ||
+        (isShopOwner(id) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(shopProtectedFields()) &&
+          // A restricted shop can't switch itself back on.
+          (resource.data.get('restricted', false) != true ||
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isactive'])));
+      allow delete: if isPlatformAdmin();
     }
-    match /ShopCategories/{id} { allow read: if true; allow write: if isStaff(); }
-    match /Category/{id} { allow read: if true; allow write: if isStaff(); }
-    // Create is scoped to "a shop admin creating a product under their own
-    // shop" - staff-wide product moderation (update/delete) is left as-is
-    // since a shop admin's own product creation is the only new-doc path
-    // this narrows without any confirmed existing use of staff creating
-    // products on another shop's behalf. Fully region-scoping this would
-    // need a regionId field on Users, which doesn't exist yet - noted as a
-    // fast-follow, not done here.
+
+    match /ShopCategories/{id} { allow read: if true; allow write: if isShopManager(); }
+    match /Category/{id}       { allow read: if true; allow write: if isShopManager(); }
+    match /Banners/{id}        { allow read: if true; allow write: if isShopManager(); }
+    match /Countries/{id}      { allow read: if true; allow write: if isShopManager(); }
+    match /Regions/{id}        { allow read: if true; allow write: if isPlatformAdmin(); }
+
+    // Products are public to browse; writes are scoped to the product's
+    // own shop (by its shopId field).
     match /Products/{id} {
       allow read: if true;
-      allow create: if isPlatformAdmin() ||
-        (isStaff() &&
-          get(/databases/$(database)/documents/Shops/$(request.resource.data.shopId)).data.get('shopAdmin', '') == request.auth.uid);
-      allow update, delete: if isStaff();
+      allow create: if canCreateForShop();
+      allow update: if canUpdateForShop();
+      allow delete: if canDeleteForShop();
     }
-    match /Banners/{id} { allow read: if true; allow write: if isStaff(); }
-    // No UI anywhere writes Regions today (confirmed by a full-repo
-    // search) - tightened from a blanket isStaff() to platform-admin-only
-    // since nothing legitimate relies on broader access.
-    match /Regions/{id} { allow read: if true; allow write: if isPlatformAdmin(); }
-    match /Countries/{id} { allow read: if true; allow write: if isStaff(); }
 
-    // Platform-wide settings (currently just delivery.radiusKm - see
-    // docs/architecture/DELIVERY_RADIUS.md). Not sensitive, so publicly
-    // readable; only a platform admin can change it.
+    // Platform-wide settings (delivery.radiusKm etc.).
     match /PlatformConfig/{id} {
       allow read: if true;
       allow write: if isPlatformAdmin();
     }
 
-    // Super-admin-configured marketing campaigns (see the Promotions admin
-    // UI and sendScheduledPromotionalCampaigns in functions/index.js).
-    // Recipient email addresses aren't stored here, only resolved at send
-    // time - not public, staff-wide-write isn't appropriate either since
-    // this is a platform-wide broadcast tool, not per-shop content.
     match /PromotionalCampaigns/{id} {
       allow read, write: if isPlatformAdmin();
     }
 
-    // Written only by Cloud Functions/Trigger Email-triggering client code
-    // (never read back by any UI) - same access as the rest of the
-    // internal, staff-only surface covered by the catch-all below, listed
-    // here explicitly for clarity since it's new and easy to miss.
+    // Trigger Email extension queue. Anyone who can write here can make
+    // the platform send mail, so a shop admin may only queue mail to their
+    // own sign-in address (welcome / temporary-password emails); only
+    // shop managers may address anyone else. Never readable by clients
+    // except platform admins (the extension writes delivery state back).
     match /mail/{id} {
-      allow read, write: if isStaff();
+      allow create: if isShopManager() ||
+        (isStaff() &&
+          request.auth.token.email is string &&
+          request.resource.data.get('to', []) == [request.auth.token.email]);
+      allow read, update, delete: if isPlatformAdmin();
     }
 
-    // Every signed-in user manages only their own profile; staff can
-    // manage any (customer lookups, staff account management).
-    //
-    // create/update are split from read specifically to close a
-    // self-escalation hole: without the userType checks below, a brand
-    // new user could create their OWN Users doc with userType: 'ADMIN'
-    // (isOwner() alone said yes), which then makes isStaff() true for
-    // them and unlocks nearly everything else in this file. A
-    // self-registering user (the new sign-up flow) may only ever create
-    // themselves as SHOP_ADMIN; any elevated role still has to be granted
-    // by an existing staff member. update additionally blocks the
-    // companion loophole of create-as-SHOP_ADMIN-then-self-promote.
+    // In-app notifications. 'all' and 'shop' are customer-facing
+    // announcements (read by the Client app); 'shop_admin_alert' is a
+    // private alert to one shop admin.
+    match /Notifications/{id} {
+      allow read: if resource.data.get('targetType', '') in ['all', 'shop'] ||
+        isOversight() ||
+        (isSignedIn() && resource.data.get('targetUserId', '') == request.auth.uid) ||
+        (isSignedIn() && resource.data.get('createdBy', '') == request.auth.uid);
+      allow create: if isShopManager() ||
+        (isShopOwner(request.resource.data.get('targetShopId', '')) &&
+          request.resource.data.get('targetType', '') == 'shop' &&
+          request.resource.data.get('createdBy', '') == request.auth.uid);
+      allow update, delete: if isShopManager();
+    }
+
+    // ---------- users ----------
+
+    // Locks the role. On create a user may pick only a self-service role
+    // and no explicit permissions; on update they may not touch
+    // `permissions`, and may change `userType` only from customer to
+    // another self-service role (a customer who later onboards as a rider
+    // or shop owner). Every other role change needs a platform admin.
+    function roleOf(data) {
+      return data.get('userType', 'CUSTOMER');
+    }
+
     match /Users/{userId} {
-      allow read: if isOwner(userId) || isStaff();
-      allow create: if (isOwner(userId) && request.resource.data.get('userType', '') == 'SHOP_ADMIN') || isStaff();
-      allow update: if isStaff() ||
-        (isOwner(userId) && request.resource.data.get('userType', '') == resource.data.get('userType', ''));
-      allow delete: if isStaff();
+      allow read: if isOwner(userId) || isOversight() ||
+        // Shop admins see rider profiles (assignment), never customers or
+        // other staff. Queries must filter on userType == 'RIDER'.
+        (myRole() == 'SHOP_ADMIN' && resource.data.get('userType', '') == 'RIDER');
+      allow create: if isPlatformAdmin() ||
+        (isOwner(userId) &&
+          roleOf(request.resource.data) in selfServiceRoles() &&
+          !('permissions' in request.resource.data));
+      allow update: if isPlatformAdmin() ||
+        (isOwner(userId) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['permissions']) &&
+          (roleOf(request.resource.data) == roleOf(resource.data) ||
+            (roleOf(resource.data) == 'CUSTOMER' &&
+              roleOf(request.resource.data) in selfServiceRoles())));
+      allow delete: if isPlatformAdmin();
     }
 
-    // A rider's operational data - online/offline, last known location,
-    // vehicle info, running earnings summary. Deliberately separate from
-    // Users/{uid} (the identity/role profile above): this changes far
-    // more often (every location ping) and staff oversight access here
-    // is about delivery operations, not account management.
+    // Client app favorites and address book. Private to the customer.
+    match /Users/{userId}/Favorites/{favId} {
+      allow read, write: if isOwner(userId);
+    }
+    match /Users/{userId}/Addresses/{addressId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // Rider operational data (online state, live location, earnings).
     match /Riders/{riderId} {
       allow read: if isOwner(riderId) || isStaff();
       allow write: if isOwner(riderId) && isRider();
     }
 
-    // Per-customer saved shops, written by the client app's Favorites
-    // feature (Users/{uid}/Favorites/{shopId}). Doesn't inherit from the
-    // Users/{userId} match above - Firestore rules don't cascade to
-    // subcollections, so this needs its own explicit rule.
-    match /Users/{userId}/Favorites/{favId} {
-      allow read, write: if isOwner(userId) || isStaff();
-    }
+    // ---------- orders ----------
 
-    // Per-customer saved delivery addresses (client app's address book -
-    // Users/{uid}/Addresses/{addressId}). Same owner-only shape as
-    // Favorites above, for the same reason (no subcollection inheritance).
-    match /Users/{userId}/Addresses/{addressId} {
-      allow read, write: if isOwner(userId) || isStaff();
-    }
-
-    // Legacy/generic orders shape (kept for compatibility - not currently
-    // written by the client app, see OnlineOrders below).
+    // Legacy generic orders shape (not written by current apps).
     match /Orders/{orderId} {
       allow create: if isSignedIn() &&
         request.resource.data.get('userId', '') == request.auth.uid;
       allow read: if isSignedIn() &&
-        (resource.data.get('userId', '') == request.auth.uid || isStaff());
-      allow update, delete: if isStaff();
+        (resource.data.get('userId', '') == request.auth.uid || isOversight());
+      allow update, delete: if isPlatformAdmin();
     }
 
-    // Orders placed through the client app checkout, in the shape the
-    // shop-admin panel actually reads (per-shop order + customerUid marks
-    // ownership; the admin's own screens don't use customerUid).
+    // Client app checkout. A new order must belong to the caller, start in
+    // the 'placed' state with no rider, and point at a real shop.
     match /OnlineOrders/{orderId} {
       allow create: if isSignedIn() &&
-        request.resource.data.get('customerUid', '') == request.auth.uid;
+        request.resource.data.get('customerUid', '') == request.auth.uid &&
+        request.resource.data.get('status', '') == 'placed' &&
+        request.resource.data.get('riderId', null) == null &&
+        request.resource.data.get('shopId', '') is string &&
+        exists(/databases/$(database)/documents/Shops/$(request.resource.data.get('shopId', '')));
       allow read: if isSignedIn() &&
         (resource.data.get('customerUid', '') == request.auth.uid ||
           resource.data.get('riderId', '') == request.auth.uid ||
-          isStaff());
-      // A rider may only touch an order already assigned to them, and only
-      // to advance its status/pickup/delivery timestamps - never the
-      // amount, address, or who it belongs to. riderId itself is set
-      // either by staff (order_details.dart) or by the acceptDelivery
-      // Cloud Function (Admin SDK, bypasses this rule) - never directly by
-      // a rider's own write. See docs/architecture/DELIVERY_RADIUS.md.
-      allow update: if isStaff() ||
+          isOversight() ||
+          isShopOwner(resource.data.get('shopId', '')));
+      // A rider may only advance the status/timestamps of an order already
+      // assigned to them. riderId itself is set by the shop (order
+      // details screen) or the acceptDelivery Cloud Function.
+      allow update: if canUpdateForShop() ||
         (isRider() &&
           resource.data.get('riderId', '') == request.auth.uid &&
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['status', 'pickedUpAt', 'deliveredAt', 'DateOfDelivery']));
-      allow delete: if isStaff();
+      allow delete: if canDeleteForShop();
     }
 
-    // Line items for an OnlineOrders doc. A customer may only add/read
-    // items under an order they themselves created.
+    // Line items for an OnlineOrders doc.
+    function orderOf(orderId) {
+      return get(/databases/$(database)/documents/OnlineOrders/$(orderId)).data;
+    }
+
     match /Items/{itemId} {
       allow create: if isSignedIn() &&
-        get(/databases/$(database)/documents/OnlineOrders/$(request.resource.data.orderID)).data.get('customerUid', '') == request.auth.uid;
+        orderOf(request.resource.data.orderID).get('customerUid', '') == request.auth.uid;
       allow read: if isSignedIn() &&
-        (isStaff() ||
-          get(/databases/$(database)/documents/OnlineOrders/$(resource.data.orderID)).data.get('customerUid', '') == request.auth.uid);
-      allow update, delete: if isStaff();
+        (isOversight() ||
+          orderOf(resource.data.orderID).get('customerUid', '') == request.auth.uid ||
+          orderOf(resource.data.orderID).get('riderId', '') == request.auth.uid ||
+          isShopOwner(orderOf(resource.data.orderID).get('shopId', '')));
+      allow update, delete: if isShopManager() ||
+        isShopOwner(orderOf(resource.data.orderID).get('shopId', ''));
     }
 
-    // Everything else (OfflineOrders, Bills, InvoiceRequests, Staff,
-    // Attendance, ActivityLogs, etc.) is internal to the admin panel / POS
-    // - only staff accounts may touch it.
-    match /{document=**} {
-      allow read, write: if isStaff();
+    // POS bills, scoped to their shop.
+    match /Bills/{billId} {
+      allow read: if isOversight() || isShopOwner(resource.data.get('shopId', ''));
+      allow create: if canCreateForShop();
+      allow update: if canUpdateForShop();
+      allow delete: if canDeleteForShop();
+    }
+
+    // ---------- admin-panel internals ----------
+
+    // Legacy shared delivery-staff roster used by the rider picker on the
+    // order details screen.
+    match /Employee/{id} {
+      allow read: if isStaff();
+      allow write: if isShopManager();
+    }
+
+    // Audit log: anyone in the panel appends entries as themselves; only
+    // oversight roles read it; nobody edits history.
+    match /ActivityLogs/{id} {
+      allow create: if isStaff() &&
+        request.resource.data.get('usersID', '') == request.auth.uid;
+      allow read: if isOversight();
+      allow update, delete: if false;
+    }
+
+    // Team invitations carry a target role, so they are manager-only.
+    match /InvitedUsers/{id} {
+      allow read, write: if isShopManager();
+    }
+
+    // Everything else (OfflineOrders, Staff, Attendance, ...) is internal
+    // and manager-only. Shop admins are NOT included: their data is covered
+    // by the explicit, shop-scoped rules above.
+    //
+    // Firestore ORs every matching rule together, so a recursive catch-all
+    // would quietly override every restriction above (for example letting
+    // a MERCHANT rewrite a user's role). This one therefore matches only
+    // top-level documents in collections that have no rule of their own.
+    function collectionsWithOwnRules() {
+      return ['Shops', 'StoreCodes', 'ShopCategories', 'Category', 'Banners',
+              'Countries', 'Regions', 'Products', 'PlatformConfig',
+              'PromotionalCampaigns', 'mail', 'Notifications', 'Users',
+              'Riders', 'Orders', 'OnlineOrders', 'Items', 'Bills',
+              'Employee', 'ActivityLogs', 'InvitedUsers'];
+    }
+    match /{coll}/{docId} {
+      allow read, write: if !(coll in collectionsWithOwnRules()) && isShopManager();
     }
   }
 }

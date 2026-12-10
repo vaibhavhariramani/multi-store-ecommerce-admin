@@ -768,8 +768,14 @@ class DataService extends GetxService {
   Future<List<Map<String, dynamic>>> fetchNotifications() async {
     List<Map<String, dynamic>> _notifications = [];
     try {
-      QuerySnapshot<Object?> querySnapshot = await Collection
-          .collection('Notifications')
+      // Shop admins may only read the notifications they sent themselves
+      // (firestore.rules), so their history query has to say so - an
+      // unfiltered query would be rejected as a whole.
+      Query<Object?> query = Collection.collection('Notifications');
+      if (AuthService.to.user.value?.user_type == UserType.SHOP_ADMIN) {
+        query = query.where('createdBy', isEqualTo: AuthService.to.user.value?.id);
+      }
+      QuerySnapshot<Object?> querySnapshot = await query
           .orderBy('createdOn', descending: true)
           .limit(50)
           .get();
@@ -786,7 +792,10 @@ class DataService extends GetxService {
   Future<void> CreateLogs({String? action}) async {
     try {
       await Collection.collection('ActivityLogs').add({
-        'usersID': AuthService.to.user.value?.id,
+        // The signed-in uid, not the profile's `id` field: firestore.rules
+        // only accepts log entries written as yourself, and the profile may
+        // not be loaded yet when the login entry is written.
+        'usersID': FirebaseAuth.instance.currentUser?.uid,
         'action': action,
         'datetime': FieldValue.serverTimestamp(),
       });
