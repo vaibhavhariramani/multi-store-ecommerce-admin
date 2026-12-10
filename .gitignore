@@ -85,3 +85,9 @@ lib/firebase_options.dart
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
 macos/Runner/GoogleService-Info.plist
+
+# Screenshot tooling lockfile (Playwright is installed on demand)
+tool/screenshots/package-lock.json
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
