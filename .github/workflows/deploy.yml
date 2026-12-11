@@ -1,17 +1,16 @@
-name: Build and deploy admin panel (getx-architecture)
+name: Build and deploy admin panel
 
-# Deploys to local-bazaar-admin-panel.web.app (project
-# vaibhav-s-ecommerce-app). new-changes/old-api have their own
-# deploy-production.yml / deploy-preview.yml targeting vishal-store-admin
-# (project your-store-panel-project) instead of this file.
+# Deploys main to local-bazaar-admin-panel.web.app (project vaibhav-s-ecommerce-app).
+# Firebase config is not in git: it is written from the FIREBASE_OPTIONS_DART secret.
 on:
   push:
     branches:
-      - getx-architecture
+      - main
   workflow_dispatch: {}
 
 jobs:
   build-and-deploy:
+    if: github.repository == 'vaibhavhariramani/multi-store-ecommerce-admin'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +19,11 @@ jobs:
         with:
           flutter-version: '3.29.2'
           channel: 'stable'
+
+      - name: Write Firebase config from secrets
+        env:
+          FIREBASE_OPTIONS_DART: ${{ secrets.FIREBASE_OPTIONS_DART }}
+        run: printf '%s' "$FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
 
       - name: Install dependencies
         run: flutter pub get

@@ -1,0 +1,301 @@
+// Firestore security rules tests. Run with:
+//   npm run test:rules
+// (starts the Firestore emulator, runs this file with node:test, stops it).
+import { readFileSync } from "node:fs";
+import { after, before, beforeEach, describe, test } from "node:test";
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+} from "@firebase/rules-unit-testing";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from "firebase/firestore";
+
+const PROJECT_ID = "demo-local-bazaar-rules";
+
+let env;
+
+const users = {
+  admin: { userType: "ADMIN" },
+  merchant: { userType: "MERCHANT" },
+  affiliate: { userType: "AFFILIATES" },
+  ownerA: { userType: "SHOP_ADMIN" },
+  ownerB: { userType: "SHOP_ADMIN" },
+  coAdminA: { userType: "SHOP_ADMIN" },
+  rider: { userType: "RIDER" },
+  customer: { fullName: "Cara Customer" },
+  stranger: { fullName: "Sam Stranger" },
+};
+
+function as(uid, email) {
+  return env.authenticatedContext(uid, { email: email ?? `${uid}@example.com` }).firestore();
+}
+const anon = () => env.unauthenticatedContext().firestore();
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: { rules: readFileSync(new URL("../../firestore.rules", import.meta.url), "utf8") },
+  });
+});
+
+after(async () => {
+  await env?.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const [uid, data] of Object.entries(users)) {
+      await setDoc(doc(db, "Users", uid), { id: uid, ...data });
+    }
+    await setDoc(doc(db, "Shops", "shopA"), { name: "A", shopAdmin: "ownerA", additionalAdmins: ["coAdminA"], isactive: true });
+    await setDoc(doc(db, "Shops", "shopB"), { name: "B", shopAdmin: "ownerB", isactive: true });
+    await setDoc(doc(db, "Shops", "shopR"), { name: "R", shopAdmin: "ownerB", isactive: false, restricted: true });
+    await setDoc(doc(db, "Products", "pA"), { shopId: "shopA", name: "Apple", price: 10 });
+    await setDoc(doc(db, "Products", "pB"), { shopId: "shopB", name: "Bread", price: 20 });
+    await setDoc(doc(db, "Bills", "bA"), { shopId: "shopA", total: 10 });
+    await setDoc(doc(db, "Bills", "bB"), { shopId: "shopB", total: 20 });
+    await setDoc(doc(db, "OnlineOrders", "oA"), { shopId: "shopA", customerUid: "customer", status: "placed", riderId: "rider", booking: 1 });
+    await setDoc(doc(db, "OnlineOrders", "oB"), { shopId: "shopB", customerUid: "customer", status: "placed", riderId: null, booking: 2 });
+    await setDoc(doc(db, "Items", "iA"), { orderID: "oA", name: "Apple" });
+    await setDoc(doc(db, "Items", "iB"), { orderID: "oB", name: "Bread" });
+    await setDoc(doc(db, "Notifications", "nAll"), { targetType: "all", createdBy: "admin", createdOn: 3 });
+    await setDoc(doc(db, "Notifications", "nShopA"), { targetType: "shop", targetShopId: "shopA", createdBy: "ownerA", createdOn: 2 });
+    await setDoc(doc(db, "Notifications", "nAlertB"), { targetType: "shop_admin_alert", targetUserId: "ownerB", createdBy: "admin", createdOn: 1 });
+    await setDoc(doc(db, "Employee", "e1"), { name: "Delivery Dan" });
+    await setDoc(doc(db, "InvitedUsers", "inv1"), { email: "x@example.com", userType: "ADMIN" });
+  });
+});
+
+describe("role is not client-writable", () => {
+  test("new user can sign up as customer, shop admin or rider", async () => {
+    await assertSucceeds(setDoc(doc(as("n1"), "Users", "n1"), { fullName: "N" }));
+    await assertSucceeds(setDoc(doc(as("n2"), "Users", "n2"), { userType: "SHOP_ADMIN" }));
+    await assertSucceeds(setDoc(doc(as("n3"), "Users", "n3"), { userType: "RIDER" }));
+  });
+
+  test("new user cannot sign up with an elevated role or explicit permissions", async () => {
+    for (const role of ["ADMIN", "SUPERADMIN", "MERCHANT", "COUNTRY_HEAD", "AFFILIATES"]) {
+      await assertFails(setDoc(doc(as("n4"), "Users", "n4"), { userType: role }));
+    }
+    await assertFails(setDoc(doc(as("n5"), "Users", "n5"), { userType: "SHOP_ADMIN", permissions: ["platform.full_access"] }));
+  });
+
+  test("shop admin cannot promote themselves or grant themselves permissions", async () => {
+    await assertFails(updateDoc(doc(as("ownerA"), "Users", "ownerA"), { userType: "ADMIN" }));
+    await assertFails(updateDoc(doc(as("ownerA"), "Users", "ownerA"), { permissions: ["platform.full_access"] }));
+    await assertSucceeds(updateDoc(doc(as("ownerA"), "Users", "ownerA"), { fullname: "Owner A" }));
+  });
+
+  test("shop admin cannot write anyone else's Users doc", async () => {
+    await assertFails(updateDoc(doc(as("ownerA"), "Users", "ownerB"), { userType: "ADMIN" }));
+    await assertFails(setDoc(doc(as("ownerA"), "Users", "fresh"), { userType: "ADMIN" }));
+  });
+
+  test("regional manager cannot grant roles", async () => {
+    await assertFails(updateDoc(doc(as("merchant"), "Users", "ownerA"), { userType: "ADMIN" }));
+  });
+
+  test("customer may onboard as a rider (delivery app), rider cannot jump roles", async () => {
+    await assertSucceeds(setDoc(doc(as("customer"), "Users", "customer"), { userType: "RIDER" }, { merge: true }));
+    await assertFails(updateDoc(doc(as("rider"), "Users", "rider"), { userType: "SHOP_ADMIN" }));
+  });
+
+  test("platform admin can grant roles", async () => {
+    await assertSucceeds(updateDoc(doc(as("admin"), "Users", "ownerA"), { userType: "MERCHANT" }));
+  });
+});
+
+describe("user directory", () => {
+  test("shop admin cannot list or read customers", async () => {
+    await assertFails(getDocs(collection(as("ownerA"), "Users")));
+    await assertFails(getDoc(doc(as("ownerA"), "Users", "customer")));
+  });
+  test("shop admin can read rider profiles via a filtered query", async () => {
+    await assertSucceeds(getDocs(query(collection(as("ownerA"), "Users"), where("userType", "==", "RIDER"))));
+  });
+  test("oversight roles can list users; everyone can read themselves", async () => {
+    await assertSucceeds(getDocs(collection(as("admin"), "Users")));
+    await assertSucceeds(getDocs(collection(as("affiliate"), "Users")));
+    await assertSucceeds(getDoc(doc(as("customer"), "Users", "customer")));
+  });
+  test("favorites and addresses are private to the customer", async () => {
+    await assertSucceeds(setDoc(doc(as("customer"), "Users", "customer", "Addresses", "a1"), { line1: "x" }));
+    await assertFails(getDoc(doc(as("ownerA"), "Users", "customer", "Addresses", "a1")));
+  });
+});
+
+describe("products are scoped to the owner's shop", () => {
+  test("owner and co-admin can manage their own shop's products", async () => {
+    await assertSucceeds(updateDoc(doc(as("ownerA"), "Products", "pA"), { price: 11 }));
+    await assertSucceeds(updateDoc(doc(as("coAdminA"), "Products", "pA"), { price: 12 }));
+    await assertSucceeds(setDoc(doc(as("ownerA"), "Products", "pA2"), { shopId: "shopA", name: "Pear" }));
+    await assertSucceeds(deleteDoc(doc(as("ownerA"), "Products", "pA")));
+  });
+  test("owner cannot touch another shop's products", async () => {
+    await assertFails(updateDoc(doc(as("ownerA"), "Products", "pB"), { price: 1 }));
+    await assertFails(deleteDoc(doc(as("ownerA"), "Products", "pB")));
+    await assertFails(setDoc(doc(as("ownerA"), "Products", "pX"), { shopId: "shopB", name: "Fake" }));
+  });
+  test("owner cannot move their product into another shop", async () => {
+    await assertFails(updateDoc(doc(as("ownerA"), "Products", "pA"), { shopId: "shopB" }));
+  });
+  test("customers and guests can browse but not write", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "Products", "pB")));
+    await assertFails(updateDoc(doc(as("customer"), "Products", "pB"), { price: 0 }));
+  });
+  test("regional manager can manage any shop's products", async () => {
+    await assertSucceeds(updateDoc(doc(as("merchant"), "Products", "pB"), { price: 21 }));
+  });
+});
+
+describe("shops", () => {
+  test("owner edits branding but not ownership or moderation fields", async () => {
+    await assertSucceeds(updateDoc(doc(as("ownerA"), "Shops", "shopA"), { name: "A+" }));
+    await assertFails(updateDoc(doc(as("ownerA"), "Shops", "shopA"), { shopAdmin: "stranger" }));
+    await assertFails(updateDoc(doc(as("ownerA"), "Shops", "shopA"), { restricted: false }));
+  });
+  test("owner cannot edit another shop", async () => {
+    await assertFails(updateDoc(doc(as("ownerA"), "Shops", "shopB"), { name: "mine now" }));
+  });
+  test("restricted shop cannot switch itself back on", async () => {
+    await assertFails(updateDoc(doc(as("ownerB"), "Shops", "shopR"), { isactive: true }));
+  });
+  test("self-service onboarding creates a shop the caller owns", async () => {
+    await assertSucceeds(setDoc(doc(as("ownerA"), "Shops", "shopNew"), { shopAdmin: "ownerA", name: "New" }));
+    await assertFails(setDoc(doc(as("ownerA"), "Shops", "shopNew2"), { shopAdmin: "ownerB", name: "New" }));
+    await assertFails(setDoc(doc(as("customer"), "Shops", "shopNew3"), { shopAdmin: "customer", name: "New" }));
+  });
+  test("merchant can restrict a shop; shop admin cannot delete", async () => {
+    await assertSucceeds(updateDoc(doc(as("merchant"), "Shops", "shopB"), { restricted: true, isactive: false }));
+    await assertFails(deleteDoc(doc(as("ownerA"), "Shops", "shopA")));
+  });
+});
+
+describe("orders, items and bills", () => {
+  test("owner lists only their shop's orders", async () => {
+    await assertSucceeds(getDocs(query(collection(as("ownerA"), "OnlineOrders"), where("shopId", "==", "shopA"))));
+    await assertFails(getDocs(query(collection(as("ownerA"), "OnlineOrders"), where("shopId", "==", "shopB"))));
+    await assertFails(getDocs(collection(as("ownerA"), "OnlineOrders")));
+    await assertFails(getDoc(doc(as("ownerA"), "OnlineOrders", "oB")));
+  });
+  test("owner updates only their shop's orders", async () => {
+    await assertSucceeds(updateDoc(doc(as("ownerA"), "OnlineOrders", "oA"), { status: "accepted" }));
+    await assertFails(updateDoc(doc(as("ownerA"), "OnlineOrders", "oB"), { status: "cancelled" }));
+    await assertFails(deleteDoc(doc(as("ownerA"), "OnlineOrders", "oB")));
+  });
+  test("customer places a clean order and reads their own", async () => {
+    const db = as("customer");
+    await assertSucceeds(setDoc(doc(db, "OnlineOrders", "oNew"), { shopId: "shopA", customerUid: "customer", status: "placed", riderId: null, paymentMethod: "COD", paymentStatus: "pending" }));
+    await assertSucceeds(setDoc(doc(db, "Items", "iNew"), { orderID: "oNew", name: "Apple" }));
+    await assertSucceeds(getDocs(query(collection(db, "OnlineOrders"), where("customerUid", "==", "customer"))));
+  });
+  test("customer cannot pre-set status or rider, or order for someone else", async () => {
+    const db = as("customer");
+    await assertFails(setDoc(doc(db, "OnlineOrders", "o1"), { shopId: "shopA", customerUid: "customer", status: "delivered", riderId: null, paymentMethod: "COD", paymentStatus: "pending" }));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "o2"), { shopId: "shopA", customerUid: "customer", status: "placed", riderId: "rider", paymentMethod: "COD", paymentStatus: "pending" }));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "o3"), { shopId: "shopA", customerUid: "stranger", status: "placed", riderId: null, paymentMethod: "COD", paymentStatus: "pending" }));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "o4"), { shopId: "noSuchShop", customerUid: "customer", status: "placed", riderId: null, paymentMethod: "COD", paymentStatus: "pending" }));
+  });
+  test("customer cannot write a paid or online order directly", async () => {
+    const db = as("customer");
+    const base = { shopId: "shopA", customerUid: "customer", status: "placed", riderId: null };
+    await assertFails(setDoc(doc(db, "OnlineOrders", "p1"), { ...base, paymentMethod: "ONLINE", paymentStatus: "paid" }));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "p2"), { ...base, paymentMethod: "COD", paymentStatus: "paid" }));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "p3"), base));
+  });
+  test("payment checkouts are read-only and private to their customer", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "PaymentCheckouts", "c1"), { customerUid: "customer", status: "created" });
+    });
+    await assertSucceeds(getDoc(doc(as("customer"), "PaymentCheckouts", "c1")));
+    await assertFails(getDoc(doc(as("stranger"), "PaymentCheckouts", "c1")));
+    await assertFails(updateDoc(doc(as("customer"), "PaymentCheckouts", "c1"), { status: "paid" }));
+    await assertFails(setDoc(doc(as("customer"), "PaymentCheckouts", "c2"), { customerUid: "customer", status: "paid" }));
+  });
+  test("stranger cannot read someone else's order", async () => {
+    await assertFails(getDoc(doc(as("stranger"), "OnlineOrders", "oA")));
+  });
+  test("rider advances only their assigned order's status", async () => {
+    await assertSucceeds(updateDoc(doc(as("rider"), "OnlineOrders", "oA"), { status: "picked_up" }));
+    await assertFails(updateDoc(doc(as("rider"), "OnlineOrders", "oA"), { total: 0 }));
+    await assertFails(updateDoc(doc(as("rider"), "OnlineOrders", "oB"), { status: "picked_up" }));
+  });
+  test("items follow their order's shop", async () => {
+    await assertSucceeds(getDocs(query(collection(as("ownerA"), "Items"), where("orderID", "==", "oA"))));
+    await assertFails(getDocs(query(collection(as("ownerA"), "Items"), where("orderID", "==", "oB"))));
+    await assertSucceeds(getDocs(query(collection(as("customer"), "Items"), where("orderID", "==", "oB"))));
+  });
+  test("bills are scoped to their shop", async () => {
+    await assertSucceeds(getDocs(query(collection(as("ownerA"), "Bills"), where("shopId", "==", "shopA"))));
+    await assertFails(getDocs(query(collection(as("ownerA"), "Bills"), where("shopId", "==", "shopB"))));
+    await assertSucceeds(setDoc(doc(as("ownerA"), "Bills", "bA2"), { shopId: "shopA", total: 5 }));
+    await assertFails(setDoc(doc(as("ownerA"), "Bills", "bX"), { shopId: "shopB", total: 5 }));
+    await assertFails(updateDoc(doc(as("ownerA"), "Bills", "bB"), { total: 0 }));
+  });
+});
+
+describe("notifications and mail", () => {
+  test("customers read customer-facing announcements with a filtered query", async () => {
+    const q = query(collection(as("customer"), "Notifications"), where("targetType", "in", ["all", "shop"]), orderBy("createdOn", "desc"), limit(30));
+    await assertSucceeds(getDocs(q));
+    await assertFails(getDocs(query(collection(as("customer"), "Notifications"), orderBy("createdOn", "desc"))));
+  });
+  test("shop admin alerts are private to their target", async () => {
+    await assertSucceeds(getDoc(doc(as("ownerB"), "Notifications", "nAlertB")));
+    await assertFails(getDoc(doc(as("ownerA"), "Notifications", "nAlertB")));
+  });
+  test("shop admin sees their own sent history and notifies only their shop", async () => {
+    await assertSucceeds(getDocs(query(collection(as("ownerA"), "Notifications"), where("createdBy", "==", "ownerA"), orderBy("createdOn", "desc"))));
+    await assertSucceeds(setDoc(doc(as("ownerA"), "Notifications", "n1"), { targetType: "shop", targetShopId: "shopA", createdBy: "ownerA", createdOn: serverTimestamp() }));
+    await assertFails(setDoc(doc(as("ownerA"), "Notifications", "n2"), { targetType: "shop", targetShopId: "shopB", createdBy: "ownerA" }));
+    await assertFails(setDoc(doc(as("ownerA"), "Notifications", "n3"), { targetType: "all", createdBy: "ownerA" }));
+  });
+  test("shop admin can only mail themselves", async () => {
+    await assertSucceeds(setDoc(doc(as("ownerA", "a@example.com"), "mail", "m1"), { to: ["a@example.com"], message: { subject: "hi" } }));
+    await assertFails(setDoc(doc(as("ownerA", "a@example.com"), "mail", "m2"), { to: ["victim@example.com"], message: { subject: "phish" } }));
+    await assertFails(setDoc(doc(as("customer"), "mail", "m3"), { to: ["customer@example.com"] }));
+    await assertSucceeds(setDoc(doc(as("merchant"), "mail", "m4"), { to: ["anyone@example.com"] }));
+  });
+});
+
+describe("admin internals", () => {
+  test("shop admin cannot read invitations or other internal collections", async () => {
+    await assertFails(getDoc(doc(as("ownerA"), "InvitedUsers", "inv1")));
+    await assertFails(setDoc(doc(as("ownerA"), "InvitedUsers", "inv2"), { userType: "ADMIN" }));
+    await assertFails(getDocs(collection(as("ownerA"), "OfflineOrders")));
+    await assertSucceeds(getDocs(collection(as("merchant"), "OfflineOrders")));
+  });
+  test("manager catch-all does not reopen collections with their own rules", async () => {
+    await assertFails(updateDoc(doc(as("merchant"), "Users", "ownerA"), { userType: "ADMIN" }));
+    await assertFails(getDoc(doc(as("merchant"), "Users", "customer", "Addresses", "a1")));
+  });
+  test("activity log is append-only, as yourself", async () => {
+    await assertSucceeds(setDoc(doc(as("ownerA"), "ActivityLogs", "l1"), { usersID: "ownerA", action: "x" }));
+    await assertFails(setDoc(doc(as("ownerA"), "ActivityLogs", "l2"), { usersID: "ownerB", action: "x" }));
+    await assertFails(updateDoc(doc(as("admin"), "ActivityLogs", "l1"), { action: "y" }));
+  });
+  test("rider picker roster readable by staff only", async () => {
+    await assertSucceeds(getDocs(collection(as("ownerA"), "Employee")));
+    await assertFails(getDocs(collection(as("customer"), "Employee")));
+  });
+  test("guests get nothing private", async () => {
+    await assertFails(getDoc(doc(anon(), "Users", "customer")));
+    await assertFails(getDoc(doc(anon(), "OnlineOrders", "oA")));
+    await assertSucceeds(getDoc(doc(anon(), "Shops", "shopA")));
+  });
+});

@@ -21,7 +21,7 @@ Cloud Functions
 ```
 
 👉 Live admin panel: [local-bazaar-admin-panel.web.app](https://local-bazaar-admin-panel.web.app/)
-👉 Source: [github.com/vaibhavhariramani/VDS-Admin-Panel-Ecommerce-App — `getx-architecture` branch](https://github.com/vaibhavhariramani/VDS-Admin-Panel-Ecommerce-App/tree/getx-architecture)
+👉 Source: [github.com/vaibhavhariramani/multi-store-ecommerce-admin](https://github.com/vaibhavhariramani/multi-store-ecommerce-admin)
 
 A neighborhood grocer or a small bakery doesn't need "an app." They need a way to say: here's what I sell, here's what's in stock, here's how you order it, here's how I get paid — without hiring a developer. That's the actual problem Shopify solved for millions of small merchants. Local Bazaar is my attempt at solving the same problem, at a scale where I don't need Shopify's infrastructure to do it — just Shopify's *thinking*.
 
@@ -192,7 +192,7 @@ If you're building something similar — small today, with real ambitions to gro
 ## Links
 
 - Live admin panel: [local-bazaar-admin-panel.web.app](https://local-bazaar-admin-panel.web.app/)
-- Source code: [github.com/vaibhavhariramani/VDS-Admin-Panel-Ecommerce-App — `getx-architecture` branch](https://github.com/vaibhavhariramani/VDS-Admin-Panel-Ecommerce-App/tree/getx-architecture)
+- Source code: [github.com/vaibhavhariramani/multi-store-ecommerce-admin](https://github.com/vaibhavhariramani/multi-store-ecommerce-admin)
 - Previous article: [How Shopify Actually Works: A Deep Dive Into the Architecture Behind Millions of Online Stores](./01-how-shopify-works.md)
 
 ---
