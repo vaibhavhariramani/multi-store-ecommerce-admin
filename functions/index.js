@@ -657,3 +657,6 @@ exports.sendScheduledPromotionalCampaigns = onSchedule("every 15 minutes", async
     }
   }
 });
+
+// Razorpay online payments for the client app checkout - see payments.js.
+Object.assign(exports, require("./payments"));
