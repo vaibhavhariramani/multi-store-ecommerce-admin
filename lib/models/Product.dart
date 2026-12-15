@@ -213,10 +213,12 @@ class Product {
     // Safely parse count as int (used for the 'count' field)
     int count = int.tryParse(data['quantity']?.toString() ?? '0') ?? 0;
 
-    // Safely parse price, mrp and discount as doubles
+    // Safely parse price, mrp and discount as doubles. `discount` is the
+    // offer price, so a product without one keeps it null (not 0.0, which
+    // the product cards would show as a price of 0).
     double price = (data['price'] is num) ? (data['price'] as num).toDouble() : 0.0;
     double mrp = (data['mrp'] is num) ? (data['mrp'] as num).toDouble() : 0.0;
-    double discount = (data['discount'] is num) ? (data['discount'] as num).toDouble() : 0.0;
+    double? discount = (data['discount'] is num) ? (data['discount'] as num).toDouble() : null;
 
     // Parse optional fields with null safety
     String? shopId = data['shopId']?.toString() ?? data['shop_id']?.toString();

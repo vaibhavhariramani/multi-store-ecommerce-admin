@@ -369,7 +369,7 @@ class ProductsListingController extends GetxController {
           product_name: item.name!,
           deal_type: item.deal_type!,
           price: item.price!,
-          offer_price: item.discount!,
+          offer_price: item.discount ?? item.price!,
           offer_available_from: item.available_from,
           currency_type:
               item.currency_type == null ? "DKK" : item.currency_type!,
@@ -409,7 +409,7 @@ class ProductsListingController extends GetxController {
           product_name: item.name!,
           deal_type: item.deal_type!,
           price: item.price!,
-          offer_price: item.discount!,
+          offer_price: item.discount ?? item.price!,
           offer_available_from: item.available_from,
           currency_type: item.currency_type,
           sku: item.sku,
