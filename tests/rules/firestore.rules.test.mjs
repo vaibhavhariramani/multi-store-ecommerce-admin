@@ -200,16 +200,32 @@ describe("orders, items and bills", () => {
   });
   test("customer places a clean order and reads their own", async () => {
     const db = as("customer");
-    await assertSucceeds(setDoc(doc(db, "OnlineOrders", "oNew"), { shopId: "shopA", customerUid: "customer", status: "placed", riderId: null }));
+    await assertSucceeds(setDoc(doc(db, "OnlineOrders", "oNew"), { shopId: "shopA", customerUid: "customer", status: "placed", riderId: null, paymentMethod: "COD", paymentStatus: "pending" }));
     await assertSucceeds(setDoc(doc(db, "Items", "iNew"), { orderID: "oNew", name: "Apple" }));
     await assertSucceeds(getDocs(query(collection(db, "OnlineOrders"), where("customerUid", "==", "customer"))));
   });
   test("customer cannot pre-set status or rider, or order for someone else", async () => {
     const db = as("customer");
-    await assertFails(setDoc(doc(db, "OnlineOrders", "o1"), { shopId: "shopA", customerUid: "customer", status: "delivered", riderId: null }));
-    await assertFails(setDoc(doc(db, "OnlineOrders", "o2"), { shopId: "shopA", customerUid: "customer", status: "placed", riderId: "rider" }));
-    await assertFails(setDoc(doc(db, "OnlineOrders", "o3"), { shopId: "shopA", customerUid: "stranger", status: "placed", riderId: null }));
-    await assertFails(setDoc(doc(db, "OnlineOrders", "o4"), { shopId: "noSuchShop", customerUid: "customer", status: "placed", riderId: null }));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "o1"), { shopId: "shopA", customerUid: "customer", status: "delivered", riderId: null, paymentMethod: "COD", paymentStatus: "pending" }));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "o2"), { shopId: "shopA", customerUid: "customer", status: "placed", riderId: "rider", paymentMethod: "COD", paymentStatus: "pending" }));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "o3"), { shopId: "shopA", customerUid: "stranger", status: "placed", riderId: null, paymentMethod: "COD", paymentStatus: "pending" }));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "o4"), { shopId: "noSuchShop", customerUid: "customer", status: "placed", riderId: null, paymentMethod: "COD", paymentStatus: "pending" }));
+  });
+  test("customer cannot write a paid or online order directly", async () => {
+    const db = as("customer");
+    const base = { shopId: "shopA", customerUid: "customer", status: "placed", riderId: null };
+    await assertFails(setDoc(doc(db, "OnlineOrders", "p1"), { ...base, paymentMethod: "ONLINE", paymentStatus: "paid" }));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "p2"), { ...base, paymentMethod: "COD", paymentStatus: "paid" }));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "p3"), base));
+  });
+  test("payment checkouts are read-only and private to their customer", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "PaymentCheckouts", "c1"), { customerUid: "customer", status: "created" });
+    });
+    await assertSucceeds(getDoc(doc(as("customer"), "PaymentCheckouts", "c1")));
+    await assertFails(getDoc(doc(as("stranger"), "PaymentCheckouts", "c1")));
+    await assertFails(updateDoc(doc(as("customer"), "PaymentCheckouts", "c1"), { status: "paid" }));
+    await assertFails(setDoc(doc(as("customer"), "PaymentCheckouts", "c2"), { customerUid: "customer", status: "paid" }));
   });
   test("stranger cannot read someone else's order", async () => {
     await assertFails(getDoc(doc(as("stranger"), "OnlineOrders", "oA")));
