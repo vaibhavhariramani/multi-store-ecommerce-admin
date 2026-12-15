@@ -1,4 +1,4 @@
-package com.example.vdsadmin.vdsadmin
+package com.vaibhav.localbazaar.admin
 
 import io.flutter.embedding.android.FlutterActivity
 

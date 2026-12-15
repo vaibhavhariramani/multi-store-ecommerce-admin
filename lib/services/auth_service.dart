@@ -1,5 +1,3 @@
-import 'dart:js';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -11,7 +9,6 @@ import 'package:flutter_dashboard/flutter_dashboard.dart';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import '../app/modules/auth/widgets/authentication_files/authentication.dart';
 import '../app/modules/billing/controllers/billing_controller.dart';
 import '../app/modules/home/controllers/home_controller.dart';
 import '../app/modules/products/product_management/controllers/product_management_controller.dart';
@@ -435,33 +432,17 @@ class AuthService extends GetxService {
     try {
       if (loginby == "login") {
         print("loginging user credentials");
-        print("---> User email Id: ${credential!['email']} <----");
-        print("---> Password : ${credential['password']} <----");
         try {
           userCredential = await _auth.signInWithEmailAndPassword(
-              email: credential['email'], password: credential["password"]!);
+              email: credential!['email'], password: credential["password"]!);
         } on FirebaseAuthException catch (e) {
           if (e.code == 'account-exists-with-different-credential') {
-            ScaffoldMessenger.of(context as BuildContext).showSnackBar(
-              Authentication.customSnackBar(
-                content:
-                    'The account already exists with a different credential',
-              ),
-            );
+            BotToast.showText(text: 'The account already exists with a different credential');
           } else if (e.code == 'invalid-credential') {
-            ScaffoldMessenger.of(context as BuildContext).showSnackBar(
-              Authentication.customSnackBar(
-                content:
-                    'Error occurred while accessing credentials. Try again.',
-              ),
-            );
+            BotToast.showText(text: 'Error occurred while accessing credentials. Try again.');
           }
         } catch (e) {
-          ScaffoldMessenger.of(context as BuildContext).showSnackBar(
-            Authentication.customSnackBar(
-              content: 'Error occurred using Google Sign In. Try again.',
-            ),
-          );
+          BotToast.showText(text: 'Error occurred using Google Sign In. Try again.');
         }
         return userCredential;
       }
@@ -525,26 +506,12 @@ class AuthService extends GetxService {
               user = userCredential.user;
             } on FirebaseAuthException catch (e) {
               if (e.code == 'account-exists-with-different-credential') {
-                ScaffoldMessenger.of(context as BuildContext).showSnackBar(
-                  Authentication.customSnackBar(
-                    content:
-                        'The account already exists with a different credential',
-                  ),
-                );
+                BotToast.showText(text: 'The account already exists with a different credential');
               } else if (e.code == 'invalid-credential') {
-                ScaffoldMessenger.of(context as BuildContext).showSnackBar(
-                  Authentication.customSnackBar(
-                    content:
-                        'Error occurred while accessing credentials. Try again.',
-                  ),
-                );
+                BotToast.showText(text: 'Error occurred while accessing credentials. Try again.');
               }
             } catch (e) {
-              ScaffoldMessenger.of(context as BuildContext).showSnackBar(
-                Authentication.customSnackBar(
-                  content: 'Error occurred using Google Sign In. Try again.',
-                ),
-              );
+              BotToast.showText(text: 'Error occurred using Google Sign In. Try again.');
             }
           }
         }

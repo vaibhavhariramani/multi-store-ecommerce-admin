@@ -1,8 +1,8 @@
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter_dashboard/flutter_dashboard.dart';
 
-import '../../../../../constants/constants.dart';
 import '../../../../../services/auth_service.dart';
+import '../admin_auth_forms.dart';
 
 class LoginController extends GetxController {
   final AuthService _authService = AuthService.to;
@@ -10,55 +10,8 @@ class LoginController extends GetxController {
       isRegisterPassVisible = false.obs,
       isRegisterConfirmPassVisible = false.obs,
       isAuthProcessing = false.obs;
-  final FormGroup emailLoginForm = FormGroup(
-    {
-      'email': FormControl<String>(
-        validators: [
-          Validators.required,
-          Validators.email,
-        ],
-      ),
-      'password': FormControl<String>(
-        validators: [
-          Validators.required,
-          Validators.minLength(6),
-          Validators.pattern(passwordPattern),
-        ],
-      ),
-      // 'confirm_password': FormControl<String>(
-      //   validators: [
-      //     Validators.required,
-      //     Validators.minLength(6),
-      //     Validators.pattern(passwordPattern),
-      //   ],
-      // ),
-    },
-  );
-  final FormGroup newPasswordForm = FormGroup(
-    {
-      'email': FormControl<String>(
-        validators: [
-          Validators.required,
-          Validators.email,
-        ],
-      ),
-      'password': FormControl<String>(
-        validators: [
-          Validators.required,
-          Validators.minLength(6),
-          Validators.pattern(passwordPattern),
-        ],
-      ),
-      'confirm_password': FormControl<String>(
-        validators: [
-          Validators.required,
-          Validators.minLength(6),
-          Validators.pattern(passwordPattern),
-          // Validators.compare('password', 'confirm_password', CompareOption.equal)
-        ],
-      ),
-    },
-  );
+  final FormGroup emailLoginForm = buildAdminLoginForm();
+  final FormGroup newPasswordForm = buildNewPasswordForm();
 
   final RxBool isPasswordVisible = false.obs;
 

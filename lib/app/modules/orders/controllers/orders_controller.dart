@@ -5,6 +5,30 @@ import 'package:vdsadmin/models/Orders.dart';
 
 import '../../../../services/fetch_data.dart';
 
+/// Orders matching the table's search box (customer name, phone or
+/// address, case-insensitive) and status chip (null = every status).
+List<Orders?> filterOrders(Iterable<Orders?> orders, {String query = '', String? status}) {
+  final String q = query.trim().toLowerCase();
+  return orders.where((Orders? order) {
+    if (order == null) return true;
+    if (status != null && order.status != status) return false;
+    if (q.isEmpty) return true;
+    return <String?>[order.customerName, order.customerNumber, order.Address]
+        .any((String? field) => field?.toLowerCase().contains(q) ?? false);
+  }).toList();
+}
+
+/// Date Of order comparator. Orders missing a date always sort to the end,
+/// whichever direction is chosen.
+int compareOrdersByDate(Orders? a, Orders? b, {required bool ascending}) {
+  final DateTime? dateA = a?.dateOfOrder;
+  final DateTime? dateB = b?.dateOfOrder;
+  if (dateA == null && dateB == null) return 0;
+  if (dateA == null) return 1;
+  if (dateB == null) return -1;
+  return ascending ? dateA.compareTo(dateB) : dateB.compareTo(dateA);
+}
+
 class OrdersController extends GetxController {
   RxBool showOnlineOrdersTable = false.obs;
   RxBool showOfflineOrdersTable = false.obs;
@@ -23,18 +47,8 @@ class OrdersController extends GetxController {
   /// search (name/phone/address) and status, computed fresh each time
   /// either input changes rather than a second synced list to keep in
   /// step.
-  List<Orders?> get visibleOrders {
-    final String query = searchQuery.value.trim().toLowerCase();
-    final String? status = statusFilter.value;
-    return OnlineordersData.where((Orders? order) {
-      if (order == null) return true;
-      if (status != null && order.status != status) return false;
-      if (query.isEmpty) return true;
-      return (order.customerName?.toLowerCase().contains(query) ?? false) ||
-          (order.customerNumber?.toLowerCase().contains(query) ?? false) ||
-          (order.Address?.toLowerCase().contains(query) ?? false);
-    }).toList();
-  }
+  List<Orders?> get visibleOrders =>
+      filterOrders(OnlineordersData, query: searchQuery.value, status: statusFilter.value);
 
   /// Order count per status, for the filter chips — computed from the full
   /// (unfiltered by status) list so a chip's count doesn't change just
@@ -76,14 +90,7 @@ class OrdersController extends GetxController {
   void sortOnlineOrdersByDate({required bool ascending}) {
     sortAscending.value = ascending;
     sortColumnIndex.value = dateColumnIndex;
-    OnlineordersData.sort((a, b) {
-      final DateTime? dateA = a?.dateOfOrder;
-      final DateTime? dateB = b?.dateOfOrder;
-      if (dateA == null && dateB == null) return 0;
-      if (dateA == null) return 1;
-      if (dateB == null) return -1;
-      return ascending ? dateA.compareTo(dateB) : dateB.compareTo(dateA);
-    });
+    OnlineordersData.sort((Orders? a, Orders? b) => compareOrdersByDate(a, b, ascending: ascending));
   }
 
   Future<void> _fetchOfflineOrders() async {
