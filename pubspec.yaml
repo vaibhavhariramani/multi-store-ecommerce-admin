@@ -64,7 +64,7 @@ dependencies:
   shimmer: ^3.0.0
   flutter_barcode_listener: ^0.1.1
   flutter_barcode_scanner: 
-  fluttertoast: ^8.2.4
+  fluttertoast: ^10.0.3
   permission_handler:
   image_picker: ^1.1.2
   image_picker_web:
