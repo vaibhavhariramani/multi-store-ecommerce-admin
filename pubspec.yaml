@@ -65,7 +65,7 @@ dependencies:
   flutter_barcode_listener: ^0.1.1
   flutter_barcode_scanner: 
   fluttertoast: ^8.2.4
-  permission_handler:
+  permission_handler: 13.1.1
   image_picker: ^1.1.2
   image_picker_web:
   visibility_detector: ^0.4.0+2
