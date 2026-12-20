@@ -171,234 +171,242 @@ class _OrderDetailsState extends State<OrderDetails> {
         body: ListView(
           children: [
             SizedBox(height: 20),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 10,
-                  child: Column(
-                    children: [
-                      Card(
-                        elevation: 0,
-                        child: Column(
-                          children: [
-                            const ListTile(
-                              title: Text(
-                                'Customer Details',
-                                style: TextStyle(
-                                    fontSize: 20, fontWeight: FontWeight.bold),
-                              ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final Widget customerAndPrice = Column(
+                  children: [
+                    Card(
+                      elevation: 0,
+                      child: Column(
+                        children: [
+                          const ListTile(
+                            title: Text(
+                              'Customer Details',
+                              style: TextStyle(
+                                  fontSize: 20, fontWeight: FontWeight.bold),
                             ),
-                            ListTile(
-                              leading: CircleAvatar(
-                                  child: Icon(Icons.person_outline)),
-                              title: Text('${order.customerName}',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.w500)),
-                              subtitle: Text(
-                                '${order.customerNumber}',
-                              ),
-                            ),
-                            ListTile(
-                              leading: Icon(Icons.local_shipping_outlined),
-                              title: Text('Shipping Address',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.w500)),
-                              subtitle: Text(
-                                '${order.Address}',
-                              ),
-                            ),
-                            SizedBox(height: 10)
-                          ],
-                        ),
-                      ),
-                      Card(
-                        elevation: 0,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.start,
-                          children: [
-                            const ListTile(
-                              title: Text(
-                                'Price Details',
-                                style: TextStyle(
-                                    fontSize: 20, fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                            CustomTile(
-                                title: 'Total Cost',
-                                tail: '₹${totalAmount.toStringAsFixed(2)}',
-                                titlestyle: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.grey,
-                                    fontSize: 16),
-                                tailstyle: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.grey,
-                                    fontSize: 16)),
-                            CustomTile(
-                                title: 'Delivery Charge',
-                                tail: '₹${deliveryCharges.toStringAsFixed(2)}',
-                                titlestyle: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.grey,
-                                    fontSize: 16),
-                                tailstyle: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.grey,
-                                    fontSize: 16)),
-                            CustomTile(
-                                title: 'Sub Total',
-                                tail:
-                                    '₹${(totalAmount + deliveryCharges).toStringAsFixed(2)}',
-                                titlestyle: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.grey,
-                                    fontSize: 16),
-                                tailstyle: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.grey,
-                                    fontSize: 16)),
-                            CustomTile(
-                                title: 'Discount',
-                                tail:
-                                    '${totalAmount > 0 ? ((discount / totalAmount) * 100).floor() : 0}% OFF',
-                                titlestyle: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.grey,
-                                    fontSize: 16),
-                                tailstyle: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xff6fb840),
-                                    fontSize: 16)),
-                            CustomTile(
-                                title: 'Total Saving',
-                                tail: '- ₹${discount.toStringAsFixed(2)}',
-                                titlestyle: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.grey,
-                                    fontSize: 16),
-                                tailstyle: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xff6fb840),
-                                    fontSize: 16)),
-                            Divider(),
-                            Padding(
-                              padding: const EdgeInsets.all(8.0),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: const [
-                                      Text(
-                                        'Order Total:',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 18),
-                                      ),
-                                      Text(
-                                        'including all taxes',
-                                        style: TextStyle(
-                                          color:
-                                              Color.fromRGBO(112, 112, 112, 1),
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  Text(
-                                    "₹${(totalAmount + deliveryCharges - discount).toStringAsFixed(2)}",
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 18),
-                                  )
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(width: 5),
-                Expanded(
-                    flex: 5,
-                    child: Column(
-                      children: [
-                        Card(
-                          elevation: 0,
-                          child: Column(
-                            children: [
-                              const ListTile(
-                                title: Text(
-                                  'Booking Details',
-                                  style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                              ListTile(
-                                title: Text('${order.orderId}',
-                                    style:
-                                        TextStyle(fontWeight: FontWeight.w500)),
-                                subtitle: Text.rich(TextSpan(
-                                    text:deliveryDate != null ? format.format(deliveryDate) : '',
-                                    style: TextStyle(),
-                                    children: [TextSpan(text: deliveryTime != null ? '   ${time.format(deliveryTime)}' : '')],)),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.all(12.0),
-                                child: Container(
-                                  padding: EdgeInsets.only(left: 8, right: 8),
-                                  decoration: BoxDecoration(
-                                      borderRadius:
-                                          BorderRadius.all(Radius.circular(8)),
-                                      border:
-                                          Border.all(color: Colors.black26)),
-                                  child: Builder(builder: (context) {
-                                    // Hardcoded black text/icon used to go
-                                    // invisible against this Card's dark-mode
-                                    // background (the Card follows the theme;
-                                    // this text didn't) - follow the theme's
-                                    // brightness instead.
-                                    final bool isDark =
-                                        Theme.of(context).brightness ==
-                                            Brightness.dark;
-                                    final Color textColor =
-                                        isDark ? Colors.white : Colors.black;
-                                    return DropdownButton(
-                                      value: status,
-                                      icon: Icon(Icons.keyboard_arrow_down,
-                                          color: textColor),
-                                      iconSize: 24,
-                                      elevation: 16,
-                                      isExpanded: true,
-                                      underline: Container(),
-                                      hint: Text('Status'),
-                                      style: TextStyle(color: textColor),
-                                      items: _statusOptions.map((value) {
-                                        return DropdownMenuItem(
-                                          value: value,
-                                          child: Text(OrderStatus.label(value)),
-                                        );
-                                      }).toList(),
-                                      onChanged: _update,
-                                    );
-                                  }),
-                                ),
-                              ),
-                              SizedBox(height: 10)
-                            ],
                           ),
-                        ),
-                      ],
-                    )),
-                Expanded(flex: 1, child: Container()),
-              ],
+                          ListTile(
+                            leading:
+                                CircleAvatar(child: Icon(Icons.person_outline)),
+                            title: Text('${order.customerName}',
+                                style: TextStyle(fontWeight: FontWeight.w500)),
+                            subtitle: Text(
+                              '${order.customerNumber}',
+                            ),
+                          ),
+                          ListTile(
+                            leading: Icon(Icons.local_shipping_outlined),
+                            title: Text('Shipping Address',
+                                style: TextStyle(fontWeight: FontWeight.w500)),
+                            subtitle: Text(
+                              '${order.Address}',
+                            ),
+                          ),
+                          SizedBox(height: 10)
+                        ],
+                      ),
+                    ),
+                    Card(
+                      elevation: 0,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.start,
+                        children: [
+                          const ListTile(
+                            title: Text(
+                              'Price Details',
+                              style: TextStyle(
+                                  fontSize: 20, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          CustomTile(
+                              title: 'Total Cost',
+                              tail: '₹${totalAmount.toStringAsFixed(2)}',
+                              titlestyle: const TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.grey,
+                                  fontSize: 16),
+                              tailstyle: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.grey,
+                                  fontSize: 16)),
+                          CustomTile(
+                              title: 'Delivery Charge',
+                              tail: '₹${deliveryCharges.toStringAsFixed(2)}',
+                              titlestyle: const TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.grey,
+                                  fontSize: 16),
+                              tailstyle: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.grey,
+                                  fontSize: 16)),
+                          CustomTile(
+                              title: 'Sub Total',
+                              tail:
+                                  '₹${(totalAmount + deliveryCharges).toStringAsFixed(2)}',
+                              titlestyle: const TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.grey,
+                                  fontSize: 16),
+                              tailstyle: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.grey,
+                                  fontSize: 16)),
+                          CustomTile(
+                              title: 'Discount',
+                              tail:
+                                  '${totalAmount > 0 ? ((discount / totalAmount) * 100).floor() : 0}% OFF',
+                              titlestyle: const TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.grey,
+                                  fontSize: 16),
+                              tailstyle: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xff6fb840),
+                                  fontSize: 16)),
+                          CustomTile(
+                              title: 'Total Saving',
+                              tail: '- ₹${discount.toStringAsFixed(2)}',
+                              titlestyle: const TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.grey,
+                                  fontSize: 16),
+                              tailstyle: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xff6fb840),
+                                  fontSize: 16)),
+                          Divider(),
+                          Padding(
+                            padding: const EdgeInsets.all(8.0),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: const [
+                                    Text(
+                                      'Order Total:',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 18),
+                                    ),
+                                    Text(
+                                      'including all taxes',
+                                      style: TextStyle(
+                                        color: Color.fromRGBO(112, 112, 112, 1),
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Text(
+                                  "₹${(totalAmount + deliveryCharges - discount).toStringAsFixed(2)}",
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 18),
+                                )
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+                final Widget booking = Column(
+                  children: [
+                    Card(
+                      elevation: 0,
+                      child: Column(
+                        children: [
+                          const ListTile(
+                            title: Text(
+                              'Booking Details',
+                              style: TextStyle(
+                                  fontSize: 20, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          ListTile(
+                            title: Text('${order.orderId}',
+                                style: TextStyle(fontWeight: FontWeight.w500)),
+                            subtitle: Text.rich(TextSpan(
+                              text: deliveryDate != null
+                                  ? format.format(deliveryDate)
+                                  : '',
+                              style: TextStyle(),
+                              children: [
+                                TextSpan(
+                                    text: deliveryTime != null
+                                        ? '   ${time.format(deliveryTime)}'
+                                        : '')
+                              ],
+                            )),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(12.0),
+                            child: Container(
+                              padding: EdgeInsets.only(left: 8, right: 8),
+                              decoration: BoxDecoration(
+                                  borderRadius:
+                                      BorderRadius.all(Radius.circular(8)),
+                                  border: Border.all(color: Colors.black26)),
+                              child: Builder(builder: (context) {
+                                // Hardcoded black text/icon used to go
+                                // invisible against this Card's dark-mode
+                                // background (the Card follows the theme;
+                                // this text didn't) - follow the theme's
+                                // brightness instead.
+                                final bool isDark =
+                                    Theme.of(context).brightness ==
+                                        Brightness.dark;
+                                final Color textColor =
+                                    isDark ? Colors.white : Colors.black;
+                                return DropdownButton(
+                                  value: status,
+                                  icon: Icon(Icons.keyboard_arrow_down,
+                                      color: textColor),
+                                  iconSize: 24,
+                                  elevation: 16,
+                                  isExpanded: true,
+                                  underline: Container(),
+                                  hint: Text('Status'),
+                                  style: TextStyle(color: textColor),
+                                  items: _statusOptions.map((value) {
+                                    return DropdownMenuItem(
+                                      value: value,
+                                      child: Text(OrderStatus.label(value)),
+                                    );
+                                  }).toList(),
+                                  onChanged: _update,
+                                );
+                              }),
+                            ),
+                          ),
+                          SizedBox(height: 10)
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+                // Phones are too narrow for two columns: the booking card
+                // wrapped its title one letter at a time.
+                if (constraints.maxWidth < 700) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [customerAndPrice, booking],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 10, child: customerAndPrice),
+                    const SizedBox(width: 5),
+                    Expanded(flex: 5, child: booking),
+                    Expanded(flex: 1, child: Container()),
+                  ],
+                );
+              },
             ),
             SizedBox(height: 10),
             Card(
@@ -418,7 +426,8 @@ class _OrderDetailsState extends State<OrderDetails> {
                       if (snapshot.hasError) {
                         return Padding(
                           padding: const EdgeInsets.all(16.0),
-                          child: Text('Could not load items: ${snapshot.error}'),
+                          child:
+                              Text('Could not load items: ${snapshot.error}'),
                         );
                       }
 

@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -7,8 +11,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_dashboard/flutter_dashboard.dart';
 import 'package:bot_toast/bot_toast.dart';
-import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import '../app/modules/billing/controllers/billing_controller.dart';
 import '../app/modules/home/controllers/home_controller.dart';
 import '../app/modules/products/product_management/controllers/product_management_controller.dart';
@@ -31,7 +35,6 @@ class AuthService extends GetxService {
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore Collection = FirebaseFirestore.instance;
-  final FacebookAuth _facebookAuth = FacebookAuth.instance;
 
   String? authToken;
 
@@ -547,17 +550,56 @@ class AuthService extends GetxService {
         return userCredential;
       }
 
-      if (loginby == "facebook") {
-        final LoginResult loginResult =
-            await _facebookAuth.login(loginBehavior: LoginBehavior.webOnly);
-        if (loginResult.accessToken != null) {
-          Get.log(loginResult.accessToken.toString());
-          final OAuthCredential facebookAuthCredential =
-              FacebookAuthProvider.credential(
-                  loginResult.accessToken!.tokenString);
-          return await FirebaseAuth.instance
-              .signInWithCredential(facebookAuthCredential);
+      if (loginby == "apple") {
+        // Apple signs a SHA-256 of this nonce into the identity token;
+        // Firebase checks it against the raw value to block replays.
+        const String charset =
+            '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-._';
+        final Random random = Random.secure();
+        final String rawNonce = List<String>.generate(
+            32, (_) => charset[random.nextInt(charset.length)]).join();
+        final String hashedNonce =
+            sha256.convert(utf8.encode(rawNonce)).toString();
+
+        final AuthorizationCredentialAppleID appleCredential;
+        try {
+          appleCredential = await SignInWithApple.getAppleIDCredential(
+            scopes: [
+              AppleIDAuthorizationScopes.email,
+              AppleIDAuthorizationScopes.fullName,
+            ],
+            nonce: hashedNonce,
+          );
+        } on SignInWithAppleAuthorizationException catch (e) {
+          // Closing the sheet (or no Apple ID on the device) is not an error.
+          _errorText = (e.code == AuthorizationErrorCode.canceled ||
+                  e.code == AuthorizationErrorCode.unknown)
+              ? 'Apple sign-in was cancelled.'
+              : 'Apple sign-in failed. Please try again.';
+          return null;
         }
+
+        userCredential = await _auth.signInWithCredential(
+          OAuthProvider('apple.com').credential(
+            idToken: appleCredential.identityToken,
+            rawNonce: rawNonce,
+          ),
+        );
+
+        // Apple shares the name only on the first sign-in, and Firebase
+        // does not copy it from the token, so save it now.
+        final String fullName =
+            [appleCredential.givenName, appleCredential.familyName]
+                .whereType<String>()
+                .join(' ')
+                .trim();
+        final User? appleUser = userCredential.user;
+        if (appleUser != null &&
+            fullName.isNotEmpty &&
+            (appleUser.displayName ?? '').isEmpty) {
+          await appleUser.updateDisplayName(fullName);
+        }
+        return userCredential;
       }
     } on FirebaseAuthException catch (e) {
       _errorText = e.message ?? '';

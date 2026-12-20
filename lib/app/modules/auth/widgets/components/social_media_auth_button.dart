@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dashboard/flutter_dashboard.dart';
 import 'package:get/get.dart';
@@ -37,8 +38,8 @@ class AuthSocialMediaButtons extends GetWidget<AuthService> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Visibility(
-          // visible: Platform.isIOS,
-          visible: false,
+          // Sign in with Apple (App Store Review Guideline 4.8), iOS only.
+          visible: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -61,24 +62,6 @@ class AuthSocialMediaButtons extends GetWidget<AuthService> {
                 width: Get.width * 0.15,
               ),
             ],
-          ),
-        ),
-        Visibility(
-          visible: true,
-          child: _buildButton(
-            context,
-            onPressed: () async {
-              isProcessing(true);
-              await controller.globalLogin(loginby: "facebook").then(
-                (_response) {
-                  isProcessing(_response);
-                  if (_response) {
-                    _navigateScreen();
-                  }
-                },
-              );
-            },
-            icon: 'assets/icons/facebook.png',
           ),
         ),
         // SizedBox(
