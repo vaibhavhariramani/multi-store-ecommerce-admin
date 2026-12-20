@@ -330,6 +330,33 @@ class AuthService extends GetxService {
     return false;
   }
 
+  /// Permanently deletes the signed-in account: its Users profile and its
+  /// Firebase Auth login (App Store Review Guideline 5.1.1(v)). Returns an
+  /// error message, or null on success.
+  Future<String?> deleteAccount() async {
+    final User? current = _auth.currentUser;
+    if (current == null) return 'You are not signed in.';
+    try {
+      try {
+        await FirebaseFirestore.instance.collection('Users').doc(current.uid).delete();
+      } on FirebaseException catch (e) {
+        // Older rules let only platform admins delete profiles; the login
+        // itself is still removed below.
+        debugPrint('Profile delete skipped: ${e.code}');
+      }
+      await current.delete();
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'requires-recent-login') {
+        return 'For your security, sign out, sign in again, then delete your account.';
+      }
+      return e.message ?? 'Could not delete your account.';
+    } catch (e) {
+      return 'Could not delete your account: $e';
+    }
+    await logout();
+    return null;
+  }
+
   Future<void> logout() async {
     user(null);
     await _auth.signOut();

@@ -100,6 +100,14 @@ class AppBarUserButton extends GetResponsiveView {
               style: DefaultTextStyle.of(context).style,
             ),
           ),
+          DropdownMenuItem<String>(
+            value: "Delete account".tr,
+            child: Text(
+              "Delete account".tr,
+              textScaleFactor: Get.textScaleFactor,
+              style: DefaultTextStyle.of(context).style.copyWith(color: Colors.red),
+            ),
+          ),
         ],
         onChanged: (String? value) async {
           if ((value ?? '') == "Update Profile".tr) {
@@ -116,6 +124,29 @@ class AppBarUserButton extends GetResponsiveView {
             await DataService.to.CreateLogs(action: "User Logged out");
             await AuthService.to.logout();
             FlutterDashboardController.to.isScreenLoading(false);
+          } else if ((value ?? '') == "Delete account".tr) {
+            final bool? confirmed = await Get.dialog<bool>(
+              AlertDialog(
+                title: const Text('Delete your account?'),
+                content: const Text(
+                    'This permanently deletes your login and profile. Shops and orders you manage stay with the business. This cannot be undone.'),
+                actions: [
+                  TextButton(onPressed: () => Get.back(result: false), child: const Text('Cancel')),
+                  TextButton(
+                    onPressed: () => Get.back(result: true),
+                    style: TextButton.styleFrom(foregroundColor: Colors.red),
+                    child: const Text('Delete'),
+                  ),
+                ],
+              ),
+            );
+            if (confirmed != true) return;
+            FlutterDashboardController.to.isScreenLoading(true);
+            final String? error = await AuthService.to.deleteAccount();
+            FlutterDashboardController.to.isScreenLoading(false);
+            if (error != null) {
+              Get.snackbar('Delete account', error);
+            }
           }
         },
       ),
