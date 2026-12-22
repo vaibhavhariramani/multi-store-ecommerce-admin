@@ -99,6 +99,7 @@ Future<void> main() async {
       isLandingFlowPath && !((path == '/' || path == '/signup') && hasSession);
 
   runApp(MaterialApp(
+    debugShowCheckedModeBanner: false,
     home: showLandingFlow ? LandingFlowApp(initialPath: path) : RootApp(),
   ));
 }
