@@ -64,7 +64,8 @@ class AuthSocialMediaButtons extends GetWidget<AuthService> {
           ),
         ),
         Visibility(
-          visible: true,
+          // Hidden until the Facebook provider is enabled in Firebase.
+          visible: false,
           child: _buildButton(
             context,
             onPressed: () async {

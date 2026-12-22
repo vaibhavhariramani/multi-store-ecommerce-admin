@@ -51,15 +51,16 @@ them means asking Google for an upload-key reset.
    number (Android `versionCode`, iOS build) and must go up on every upload,
    e.g. `1.0.0+1` -> `1.0.1+2`.
 2. `flutter test`
-3. Android: `flutter build appbundle --release`, upload
+3. Android (Flutter 3.29.2, Gradle 8.9, AGP 8.7.3): `flutter build appbundle --release`, upload
    `build/app/outputs/bundle/release/app-release.aab` to Play Console.
 4. iOS (on a Mac): `flutter build ipa --release`, upload with Xcode or
    Transporter. Signing team is set in Xcode.
 
 ## Store listing checklist
 
-- Privacy policy URL (required by both stores; the app collects name, phone,
-  address and location)
+- Privacy policy URL: https://vaibhavhariramani.github.io/local-bazaar/privacy/
+- Account deletion: in the app under the profile menu > Delete Account; web
+  page for Play's "delete account URL":
+  https://vaibhavhariramani.github.io/local-bazaar/delete-account/
 - Play Data safety form and App Store privacy labels
-- Account deletion: both stores require an in-app way to delete the account
 - Screenshots, short and full description, app icon 512x512, feature graphic

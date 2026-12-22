@@ -7,7 +7,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_dashboard/flutter_dashboard.dart';
 import 'package:bot_toast/bot_toast.dart';
-import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../app/modules/billing/controllers/billing_controller.dart';
 import '../app/modules/home/controllers/home_controller.dart';
@@ -16,6 +15,7 @@ import '../app/modules/products/products_listing/controllers/products_listing_co
 import '../app/modules/storefront/controllers/storefront_controller.dart';
 import '../app/routes/app_pages.dart';
 import '../models/Users.dart';
+import 'account_deletion.dart';
 import 'data_service.dart';
 
 class AuthService extends GetxService {
@@ -31,7 +31,6 @@ class AuthService extends GetxService {
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore Collection = FirebaseFirestore.instance;
-  final FacebookAuth _facebookAuth = FacebookAuth.instance;
 
   String? authToken;
 
@@ -330,6 +329,28 @@ class AuthService extends GetxService {
     return false;
   }
 
+  /// Deletes the signed-in user's account: switches off shops they own,
+  /// deletes their profile, then the sign-in itself.
+  ///
+  /// Returns false, without deleting anything, when the last sign-in is too
+  /// old for Firebase to allow it; the user then signs in again and retries.
+  Future<bool> deleteAccount() async {
+    final User? current = _auth.currentUser;
+    if (current == null) return false;
+    if (!AccountDeletion.signedInRecently(current.metadata.lastSignInTime)) {
+      return false;
+    }
+    await AccountDeletion(FirebaseFirestore.instance).deleteUserData(current.uid);
+    try {
+      await current.delete();
+    } on FirebaseAuthException catch (e) {
+      // Profile is already gone; signing out still leaves nothing stored.
+      Get.log('Auth user delete failed: ${e.code}');
+    }
+    await logout();
+    return true;
+  }
+
   Future<void> logout() async {
     user(null);
     await _auth.signOut();
@@ -521,16 +542,12 @@ class AuthService extends GetxService {
       }
 
       if (loginby == "facebook") {
-        final LoginResult loginResult =
-            await _facebookAuth.login(loginBehavior: LoginBehavior.webOnly);
-        if (loginResult.accessToken != null) {
-          Get.log(loginResult.accessToken.toString());
-          final OAuthCredential facebookAuthCredential =
-              FacebookAuthProvider.credential(
-                  loginResult.accessToken!.tokenString);
-          return await FirebaseAuth.instance
-              .signInWithCredential(facebookAuthCredential);
-        }
+        // Firebase runs the Facebook sign-in itself, so the app ships no
+        // Facebook SDK. Needs the Facebook provider enabled in Firebase.
+        final FacebookAuthProvider provider = FacebookAuthProvider();
+        return kIsWeb
+            ? await FirebaseAuth.instance.signInWithPopup(provider)
+            : await FirebaseAuth.instance.signInWithProvider(provider);
       }
     } on FirebaseAuthException catch (e) {
       _errorText = e.message ?? '';
