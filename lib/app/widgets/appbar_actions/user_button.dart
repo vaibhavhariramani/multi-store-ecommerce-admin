@@ -1,3 +1,5 @@
+import 'package:bot_toast/bot_toast.dart';
+import 'package:get/get.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:flutter/material.dart';
@@ -93,6 +95,14 @@ class AppBarUserButton extends GetResponsiveView {
             ),
           ),
           DropdownMenuItem<String>(
+            value: "Delete Account".tr,
+            child: Text(
+              "Delete Account".tr,
+              textScaleFactor: Get.textScaleFactor,
+              style: DefaultTextStyle.of(context).style.copyWith(color: Colors.red),
+            ),
+          ),
+          DropdownMenuItem<String>(
             value: "Logout".tr,
             child: Text(
               "Logout".tr,
@@ -111,6 +121,8 @@ class AppBarUserButton extends GetResponsiveView {
                 ),
               ),
             );
+          } else if ((value ?? '') == "Delete Account".tr) {
+            await _confirmDeleteAccount(context);
           } else if ((value ?? '') == "Logout".tr) {
             FlutterDashboardController.to.isScreenLoading(true);
             await DataService.to.CreateLogs(action: "User Logged out");
@@ -120,5 +132,49 @@ class AppBarUserButton extends GetResponsiveView {
         },
       ),
     );
+  }
+
+  Future<void> _confirmDeleteAccount(BuildContext context) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: Text('Delete account?'.tr),
+        content: Text(
+          'This permanently deletes your profile and sign-in, and switches off '
+                  'any shop you own so customers no longer see it. This cannot be undone.'
+              .tr,
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text('Cancel'.tr),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: Text('Delete'.tr),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    FlutterDashboardController.to.isScreenLoading(true);
+    try {
+      final bool deleted = await AuthService.to.deleteAccount();
+      if (deleted) {
+        BotToast.showText(text: 'Your account has been deleted.'.tr);
+      } else {
+        BotToast.showText(
+          text: 'For your security, please sign in again, then delete your account.'.tr,
+          duration: const Duration(seconds: 4),
+        );
+        await AuthService.to.logout();
+      }
+    } catch (e) {
+      Get.log('Account deletion failed: $e');
+      BotToast.showText(text: 'Could not delete your account. Please try again.'.tr);
+    } finally {
+      FlutterDashboardController.to.isScreenLoading(false);
+    }
   }
 }
