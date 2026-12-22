@@ -53,6 +53,9 @@ class CreateBillView extends StatelessWidget {
   /// its 260px width, which overflowed the fixed 48px header height this
   /// sits inside.
   Widget _header(BuildContext context) {
+    // On phones the labeled buttons sat off-screen in the horizontal
+    // scroll, hidden behind the close button; show icon buttons instead.
+    final bool compact = MediaQuery.of(context).size.width < 600;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       child: SizedBox(
@@ -67,8 +70,8 @@ class CreateBillView extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    const SizedBox(
-                      width: 260,
+                    SizedBox(
+                      width: compact ? MediaQuery.of(context).size.width - 200 : 260,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
@@ -89,17 +92,31 @@ class CreateBillView extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    OutlinedButton.icon(
-                      onPressed: () => _showAddFromDbDialog(context),
-                      icon: const Icon(Icons.grid_view_rounded),
-                      label: const Text('Add from Database'),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton.icon(
-                      onPressed: () => _showAddCustomItemDialog(context),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add Custom Item'),
-                    ),
+                    if (compact) ...[
+                      IconButton.outlined(
+                        tooltip: 'Add from Database',
+                        onPressed: () => _showAddFromDbDialog(context),
+                        icon: const Icon(Icons.grid_view_rounded),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton.filled(
+                        tooltip: 'Add Custom Item',
+                        onPressed: () => _showAddCustomItemDialog(context),
+                        icon: const Icon(Icons.add),
+                      ),
+                    ] else ...[
+                      OutlinedButton.icon(
+                        onPressed: () => _showAddFromDbDialog(context),
+                        icon: const Icon(Icons.grid_view_rounded),
+                        label: const Text('Add from Database'),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton.icon(
+                        onPressed: () => _showAddCustomItemDialog(context),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add Custom Item'),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -382,7 +399,7 @@ class CreateBillView extends StatelessWidget {
     Get.dialog(
       Dialog(
         child: SizedBox(
-          width: Get.width * 0.7,
+          width: Get.width < 600 ? Get.width * 0.92 : Get.width * 0.7,
           height: Get.height * 0.7,
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -419,9 +436,11 @@ class CreateBillView extends StatelessWidget {
                           ? const Center(child: Text('No products found for this shop'))
                           : GridView.builder(
                               gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 4,
-                                childAspectRatio: 0.85,
+                                  // Four fixed columns made ~45 pt tiles on a
+                                  // phone, too small for the name and price.
+                                  const SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 150,
+                                childAspectRatio: 0.8,
                                 crossAxisSpacing: 12,
                                 mainAxisSpacing: 12,
                               ),
@@ -472,6 +491,8 @@ class CreateBillView extends StatelessWidget {
               ),
               Text(
                 '${product.currency_type ?? ''} ${product.price.toStringAsFixed(2)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12, color: Colors.grey),
               ),
             ],

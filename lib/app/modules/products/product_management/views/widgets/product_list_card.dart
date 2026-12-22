@@ -41,7 +41,8 @@ class _ProductListCardState extends State<ProductListCard> {
   @override
   Widget build(BuildContext context) {
     final Product product = widget.product;
-    final bool hasOffer = product.discount != null && product.discount != product.price;
+    final bool hasOffer =
+        product.discount != null && product.discount != product.price;
     final String currency = product.currency_type?.toString() ?? '';
 
     return MouseRegion(
@@ -54,8 +55,10 @@ class _ProductListCardState extends State<ProductListCard> {
         decoration: BoxDecoration(
           color: AppSurfaces.surface,
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          border: Border.all(color: _hover ? AppSurfaces.borderStrong : AppSurfaces.border),
-          boxShadow: _hover ? AppSurfaces.cardShadowHover : AppSurfaces.cardShadow,
+          border: Border.all(
+              color: _hover ? AppSurfaces.borderStrong : AppSurfaces.border),
+          boxShadow:
+              _hover ? AppSurfaces.cardShadowHover : AppSurfaces.cardShadow,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -74,19 +77,25 @@ class _ProductListCardState extends State<ProductListCard> {
                     children: [
                       Container(color: AppSurfaces.subtle),
                       CachedNetworkImage(
-                        imageUrl: (product.img_token?.isNotEmpty ?? false) ? product.img_token! : noImg,
+                        imageUrl: (product.img_token?.isNotEmpty ?? false)
+                            ? product.img_token!
+                            : noImg,
                         fit: BoxFit.cover,
                         errorWidget: (_, __, ___) => const Center(
-                          child: Icon(Icons.image_outlined, color: Color(0xff98A2B3), size: 28),
+                          child: Icon(Icons.image_outlined,
+                              color: Color(0xff98A2B3), size: 28),
                         ),
                       ),
                       Positioned(
                         top: 8,
                         left: 8,
-                        child: _StatusBadge(published: widget.isPublishedNow, scheduled: widget.isScheduled),
+                        child: _StatusBadge(
+                            published: widget.isPublishedNow,
+                            scheduled: widget.isScheduled),
                       ),
                       if (product.deal_type == ProductDealType.HOTDEALS)
-                        const Positioned(top: 8, right: 8, child: _HotDealBadge()),
+                        const Positioned(
+                            top: 8, right: 8, child: _HotDealBadge()),
                     ],
                   ),
                 ),
@@ -138,12 +147,21 @@ class _ProductListCardState extends State<ProductListCard> {
                             ),
                           ),
                         ],
-                        const Spacer(),
-                        Text(
-                          '${product.count} in stock',
-                          style: AppText.caption.copyWith(
-                            color: product.count <= 5 ? AppSemanticColors.warning : AppColors.grey,
-                            fontWeight: product.count <= 5 ? FontWeight.w600 : FontWeight.w400,
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            textAlign: TextAlign.right,
+                            '${product.count} in stock',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption.copyWith(
+                              color: product.count <= 5
+                                  ? AppSemanticColors.warning
+                                  : AppColors.grey,
+                              fontWeight: product.count <= 5
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
                           ),
                         ),
                       ],
@@ -173,20 +191,30 @@ class _ProductListCardState extends State<ProductListCard> {
                   Text(
                     widget.isPublishedNow ? 'Live' : 'Hidden',
                     style: AppText.caption.copyWith(
-                      color: widget.isPublishedNow ? AppColors.brandDeep : AppColors.grey,
+                      color: widget.isPublishedNow
+                          ? AppColors.brandDeep
+                          : AppColors.grey,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  Transform.scale(
-                    scale: 0.72,
-                    child: Switch(
-                      value: widget.isPublishedNow,
-                      activeColor: Colors.white,
-                      activeTrackColor: AppColors.brand,
-                      inactiveThumbColor: Colors.white,
-                      inactiveTrackColor: AppSurfaces.borderStrong,
-                      trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
-                      onChanged: widget.isBusy ? null : widget.onPublishedChanged,
+                  // Transform.scale only shrinks the paint, not the layout
+                  // box, so the full-size switch overflowed narrow cards.
+                  SizedBox(
+                    width: 44,
+                    height: 32,
+                    child: FittedBox(
+                      fit: BoxFit.contain,
+                      child: Switch(
+                        value: widget.isPublishedNow,
+                        activeColor: Colors.white,
+                        activeTrackColor: AppColors.brand,
+                        inactiveThumbColor: Colors.white,
+                        inactiveTrackColor: AppSurfaces.borderStrong,
+                        trackOutlineColor:
+                            WidgetStateProperty.all(Colors.transparent),
+                        onChanged:
+                            widget.isBusy ? null : widget.onPublishedChanged,
+                      ),
                     ),
                   ),
                 ],
@@ -206,7 +234,8 @@ class _StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String label = published ? 'Published' : (scheduled ? 'Scheduled' : 'Draft');
+    final String label =
+        published ? 'Published' : (scheduled ? 'Scheduled' : 'Draft');
     final Color color = published
         ? AppSemanticColors.success
         : (scheduled ? AppSemanticColors.warning : AppColors.grey);
@@ -220,11 +249,17 @@ class _StatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+          Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
           const SizedBox(width: 5),
           Text(
             label,
-            style: AppText.caption.copyWith(color: AppColors.black, fontWeight: FontWeight.w600, fontSize: 11),
+            style: AppText.caption.copyWith(
+                color: AppColors.black,
+                fontWeight: FontWeight.w600,
+                fontSize: 11),
           ),
         ],
       ),
@@ -240,17 +275,20 @@ class _HotDealBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xffF97316), Color(0xffE11D48)]),
+        gradient: const LinearGradient(
+            colors: [Color(0xffF97316), Color(0xffE11D48)]),
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.local_fire_department_rounded, color: Colors.white, size: 12),
+          const Icon(Icons.local_fire_department_rounded,
+              color: Colors.white, size: 12),
           const SizedBox(width: 3),
           Text(
             'Hot deal',
-            style: AppText.caption.copyWith(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11),
+            style: AppText.caption.copyWith(
+                color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11),
           ),
         ],
       ),
@@ -263,7 +301,11 @@ class _ActionIcon extends StatelessWidget {
   final String tooltip;
   final Color? hoverColor;
   final VoidCallback? onTap;
-  const _ActionIcon({required this.icon, required this.tooltip, this.hoverColor, required this.onTap});
+  const _ActionIcon(
+      {required this.icon,
+      required this.tooltip,
+      this.hoverColor,
+      required this.onTap});
 
   @override
   Widget build(BuildContext context) {

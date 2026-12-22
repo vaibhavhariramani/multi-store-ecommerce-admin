@@ -21,7 +21,9 @@ class ProductManagementView extends GetView<ProductManagementController> {
     maxCrossAxisExtent: 300,
     mainAxisSpacing: AppSpacing.lg,
     crossAxisSpacing: AppSpacing.lg,
-    childAspectRatio: 0.70,
+    // 0.70 left phone-width cards (~170 pt) about 27 pt too short for the
+    // name, price and action rows, so they overflowed.
+    childAspectRatio: 0.62,
   );
 
   @override
