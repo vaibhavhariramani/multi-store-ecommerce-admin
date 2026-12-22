@@ -62,7 +62,7 @@ dependencies:
   shimmer: ^3.0.0
   flutter_barcode_listener: ^0.1.1
   fluttertoast: ^8.2.4
-  pdf: ^3.11.3
+  pdf: ^3.14.0
   printing: ^5.14.2
   # Was only ever a transitive dependency despite being imported directly
   # throughout lib/ (ReactiveFormBuilder/FormGroup) - declaring it directly
