@@ -58,7 +58,7 @@ dependencies:
   cached_network_image: ^3.4.1
   syncfusion_flutter_charts: ^28.1.33
   syncfusion_flutter_datepicker: ^28.1.33
-  flutter_svg: 
+  flutter_svg: 2.5.1 
   shimmer: ^3.0.0
   flutter_barcode_listener: ^0.1.1
   fluttertoast: ^8.2.4
