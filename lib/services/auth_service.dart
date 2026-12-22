@@ -20,6 +20,7 @@ import '../app/modules/products/products_listing/controllers/products_listing_co
 import '../app/modules/storefront/controllers/storefront_controller.dart';
 import '../app/routes/app_pages.dart';
 import '../models/Users.dart';
+import 'account_deletion.dart';
 import 'data_service.dart';
 
 class AuthService extends GetxService {
@@ -333,31 +334,26 @@ class AuthService extends GetxService {
     return false;
   }
 
-  /// Permanently deletes the signed-in account: its Users profile and its
-  /// Firebase Auth login (App Store Review Guideline 5.1.1(v)). Returns an
-  /// error message, or null on success.
-  Future<String?> deleteAccount() async {
+  /// Deletes the signed-in user's account: switches off shops they own,
+  /// deletes their profile, then the sign-in itself.
+  ///
+  /// Returns false, without deleting anything, when the last sign-in is too
+  /// old for Firebase to allow it; the user then signs in again and retries.
+  Future<bool> deleteAccount() async {
     final User? current = _auth.currentUser;
-    if (current == null) return 'You are not signed in.';
+    if (current == null) return false;
+    if (!AccountDeletion.signedInRecently(current.metadata.lastSignInTime)) {
+      return false;
+    }
+    await AccountDeletion(FirebaseFirestore.instance).deleteUserData(current.uid);
     try {
-      try {
-        await FirebaseFirestore.instance.collection('Users').doc(current.uid).delete();
-      } on FirebaseException catch (e) {
-        // Older rules let only platform admins delete profiles; the login
-        // itself is still removed below.
-        debugPrint('Profile delete skipped: ${e.code}');
-      }
       await current.delete();
     } on FirebaseAuthException catch (e) {
-      if (e.code == 'requires-recent-login') {
-        return 'For your security, sign out, sign in again, then delete your account.';
-      }
-      return e.message ?? 'Could not delete your account.';
-    } catch (e) {
-      return 'Could not delete your account: $e';
+      // Profile is already gone; signing out still leaves nothing stored.
+      Get.log('Auth user delete failed: ${e.code}');
     }
     await logout();
-    return null;
+    return true;
   }
 
   Future<void> logout() async {
@@ -600,6 +596,15 @@ class AuthService extends GetxService {
           await appleUser.updateDisplayName(fullName);
         }
         return userCredential;
+      }
+
+      if (loginby == "facebook") {
+        // Firebase runs the Facebook sign-in itself, so the app ships no
+        // Facebook SDK. Needs the Facebook provider enabled in Firebase.
+        final FacebookAuthProvider provider = FacebookAuthProvider();
+        return kIsWeb
+            ? await FirebaseAuth.instance.signInWithPopup(provider)
+            : await FirebaseAuth.instance.signInWithProvider(provider);
       }
     } on FirebaseAuthException catch (e) {
       _errorText = e.message ?? '';

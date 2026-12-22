@@ -93,3 +93,5 @@ tool/screenshots/package-lock.json
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
+/android/build/
+/android/app/.cxx/

@@ -118,6 +118,13 @@ describe("role is not client-writable", () => {
   test("platform admin can grant roles", async () => {
     await assertSucceeds(updateDoc(doc(as("admin"), "Users", "ownerA"), { userType: "MERCHANT" }));
   });
+
+  test("users can delete their own profile, and nobody else's", async () => {
+    await assertSucceeds(deleteDoc(doc(as("customer"), "Users", "customer")));
+    await assertSucceeds(deleteDoc(doc(as("ownerA"), "Users", "ownerA")));
+    await assertFails(deleteDoc(doc(as("ownerB"), "Users", "rider")));
+    await assertFails(deleteDoc(doc(as("merchant"), "Users", "ownerB")));
+  });
 });
 
 describe("user directory", () => {

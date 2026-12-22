@@ -5,6 +5,14 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # The app is pinned to Flutter 3.29.2 (flutter_dashboard does not build
+    # on newer Flutter). Major bumps, and these releases that need a newer
+    # Dart SDK, broke main before.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: printing
+        versions: [">=5.15.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -21,3 +29,7 @@ updates:
     directory: /android
     schedule:
       interval: monthly
+    # Gradle 9 does not work with Flutter 3.29's Android tooling.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

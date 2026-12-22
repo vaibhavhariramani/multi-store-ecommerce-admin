@@ -229,7 +229,7 @@ service cloud.firestore {
           (roleOf(request.resource.data) == roleOf(resource.data) ||
             (roleOf(resource.data) == 'CUSTOMER' &&
               roleOf(request.resource.data) in selfServiceRoles())));
-      // Owners may delete their own profile (in-app account deletion).
+      // Account deletion from inside the apps (a Play / App Store rule).
       allow delete: if isPlatformAdmin() || isOwner(userId);
     }
 
