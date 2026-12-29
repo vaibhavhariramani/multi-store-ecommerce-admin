@@ -1,0 +1,60 @@
+rules_version = '2';
+
+// Files of the shared Local Bazaar Firebase project, used by the Admin,
+// Client and Delivery apps. Roles are the ones in firestore.rules.
+//
+// Pictures are shown through download URLs, which carry their own token and
+// keep working whatever these rules say.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function myRole() {
+      return firestore.get(/databases/(default)/documents/Users/$(request.auth.uid)).data.get('userType', 'CUSTOMER');
+    }
+    function isShopManager() {
+      return myRole() in ['ADMIN', 'SUPERADMIN', 'COUNTRY_HEAD', 'MERCHANT'];
+    }
+    function shop(shopId) {
+      return firestore.get(/databases/(default)/documents/Shops/$(shopId)).data;
+    }
+    function canManageShop(shopId) {
+      return isSignedIn() && (isShopManager() ||
+        (myRole() == 'SHOP_ADMIN' &&
+          (shop(shopId).get('shopAdmin', '') == request.auth.uid ||
+            request.auth.uid in shop(shopId).get('additionalAdmins', []))));
+    }
+
+    // App versions up to December 2026 upload pictures without saying what
+    // they are, which arrives as application/octet-stream. Browsers download
+    // that type instead of opening it, so it can't be used to host a web page.
+    // SVG is left out: opened directly, an SVG file can run scripts.
+    function isPicture() {
+      return request.resource.size < 10 * 1024 * 1024 &&
+        (request.resource.contentType == 'application/octet-stream' ||
+          (request.resource.contentType.matches('image/.*') &&
+            !request.resource.contentType.matches('image/svg.*')));
+    }
+
+    // Shop, product, banner and profile pictures. Names carry a timestamp,
+    // except a profile picture, which is named after its owner, who alone may
+    // replace it. Nobody can list the folder or delete from it.
+    match /images/{folder}/{file} {
+      allow get: if isSignedIn();
+      // Replacing a file can count as "create", so check that it is a new one.
+      allow create, update: if isSignedIn() && folder in ['ProfileImages', 'dataImages'] &&
+        isPicture() &&
+        (resource == null || file.split('[.]')[0] == request.auth.uid);
+    }
+
+    // Bill PDFs hold a customer's name and phone number: only the shop that
+    // made the bill can open or save them here. Customers get a private link.
+    match /invoices/{shopId}/{file} {
+      allow get: if canManageShop(shopId);
+      allow create, update: if canManageShop(shopId) &&
+        request.resource.size < 10 * 1024 * 1024 &&
+        request.resource.contentType == 'application/pdf';
+    }
+  }
+}
