@@ -529,7 +529,8 @@ exports.acceptDelivery = onCall(async (request) => {
  * saved FCM token.
  */
 exports.notifyNearbyRidersOnReadyForPickup = onDocumentUpdated(
-  "OnlineOrders/{orderId}",
+  // Same region as the live function; another one would create a duplicate.
+  { document: "OnlineOrders/{orderId}", region: "asia-south1" },
   async (event) => {
     const before = event.data.before.data();
     const after = event.data.after.data();
