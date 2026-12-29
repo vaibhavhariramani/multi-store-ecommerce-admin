@@ -16,7 +16,8 @@ rules_version = '2';
 //   Regional manager COUNTRY_HEAD, MERCHANT     every shop (not yet region-scoped)
 //   Oversight        the above + AFFILIATES     read-only cross-shop views
 //   Shop admin       SHOP_ADMIN                 ONLY shops they own
-//   Rider            RIDER                      only orders assigned to them
+//   Rider            RIDER                      orders assigned to them; once a platform
+//                                               admin approves them, also open jobs
 //   Customer         no userType / CUSTOMER     own profile, own orders
 //
 // SHOP_ADMIN is self-service (anyone can sign up as one), so it is treated
@@ -68,6 +69,13 @@ service cloud.firestore {
 
     function isRider() {
       return myRole() == 'RIDER';
+    }
+
+    // Riders apply in the delivery app; a platform admin approves them in
+    // the admin panel (Users/{uid}.riderApproved).
+    function isApprovedRider() {
+      return isRider() &&
+        get(/databases/$(database)/documents/Users/$(request.auth.uid)).data.get('riderApproved', false) == true;
     }
 
     // ---------- shop scoping ----------
@@ -206,8 +214,8 @@ service cloud.firestore {
     // ---------- users ----------
 
     // Locks the role. On create a user may pick only a self-service role
-    // and no explicit permissions; on update they may not touch
-    // `permissions`, and may change `userType` only from customer to
+    // and no explicit permissions or rider approval; on update they may not
+    // touch either of those, and may change `userType` only from customer to
     // another self-service role (a customer who later onboards as a rider
     // or shop owner). Every other role change needs a platform admin.
     function roleOf(data) {
@@ -222,10 +230,10 @@ service cloud.firestore {
       allow create: if isPlatformAdmin() ||
         (isOwner(userId) &&
           roleOf(request.resource.data) in selfServiceRoles() &&
-          !('permissions' in request.resource.data));
+          !request.resource.data.keys().hasAny(['permissions', 'riderApproved']));
       allow update: if isPlatformAdmin() ||
         (isOwner(userId) &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['permissions']) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['permissions', 'riderApproved']) &&
           (roleOf(request.resource.data) == roleOf(resource.data) ||
             (roleOf(resource.data) == 'CUSTOMER' &&
               roleOf(request.resource.data) in selfServiceRoles())));
@@ -278,7 +286,9 @@ service cloud.firestore {
         (resource.data.get('customerUid', '') == request.auth.uid ||
           resource.data.get('riderId', '') == request.auth.uid ||
           isOversight() ||
-          isShopOwner(resource.data.get('shopId', '')));
+          isShopOwner(resource.data.get('shopId', '')) ||
+          // Open jobs: ready at the shop, waiting for a rider to accept.
+          (resource.data.get('status', '') == 'ready_for_pickup' && isApprovedRider()));
       // A rider may only advance the status/timestamps of an order already
       // assigned to them. riderId itself is set by the shop (order
       // details screen) or the acceptDelivery Cloud Function.

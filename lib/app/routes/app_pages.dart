@@ -29,6 +29,8 @@ import '../modules/storefront/bindings/storefront_binding.dart';
 import '../modules/storefront/views/storefront_overview_view.dart';
 import '../modules/customers/bindings/customers_binding.dart';
 import '../modules/customers/views/customers_view.dart';
+import '../modules/riders/bindings/riders_binding.dart';
+import '../modules/riders/views/riders_view.dart';
 import '../utilities/contact_us/bindings/contact_us_binding.dart';
 import '../utilities/contact_us/views/contact_us_view.dart';
 import '../utilities/help/bindings/help_binding.dart';
@@ -396,6 +398,17 @@ class AppPages {
         ),
         icon: _navIcon(Icons.people_outline),
         selectedIcon: _navIconSelected(Icons.people, context),
+      ),
+      FlutterDashboardItem(
+        title: 'Riders',
+        page: GetPage(
+          name: _Paths.RIDERS,
+          page: () => const RidersView(),
+          binding: RidersBinding(),
+          middlewares: [EnsureAuthenticated()],
+        ),
+        icon: _navIcon(Icons.delivery_dining_outlined),
+        selectedIcon: _navIconSelected(Icons.delivery_dining, context),
       ),
       FlutterDashboardItem(
         title: 'Products',

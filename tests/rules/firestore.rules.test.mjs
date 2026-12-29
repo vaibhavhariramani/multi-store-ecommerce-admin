@@ -36,6 +36,7 @@ const users = {
   ownerB: { userType: "SHOP_ADMIN" },
   coAdminA: { userType: "SHOP_ADMIN" },
   rider: { userType: "RIDER" },
+  approvedRider: { userType: "RIDER", riderApproved: true },
   customer: { fullName: "Cara Customer" },
   stranger: { fullName: "Sam Stranger" },
 };
@@ -121,6 +122,15 @@ describe("role is not client-writable", () => {
   test("customer may onboard as a rider (delivery app), rider cannot jump roles", async () => {
     await assertSucceeds(setDoc(doc(as("customer"), "Users", "customer"), { userType: "RIDER" }, { merge: true }));
     await assertFails(updateDoc(doc(as("rider"), "Users", "rider"), { userType: "SHOP_ADMIN" }));
+  });
+
+  test("only a platform admin can approve a rider", async () => {
+    await assertFails(setDoc(doc(as("n6"), "Users", "n6"), { userType: "RIDER", riderApproved: true }));
+    await assertFails(updateDoc(doc(as("rider"), "Users", "rider"), { riderApproved: true }));
+    await assertFails(updateDoc(doc(as("ownerA"), "Users", "rider"), { riderApproved: true }));
+    await assertFails(updateDoc(doc(as("merchant"), "Users", "rider"), { riderApproved: true }));
+    await assertSucceeds(updateDoc(doc(as("admin"), "Users", "rider"), { riderApproved: true }));
+    await assertSucceeds(updateDoc(doc(as("rider"), "Users", "rider"), { fullname: "Ravi" }));
   });
 
   test("platform admin can grant roles", async () => {
@@ -258,6 +268,14 @@ describe("orders, items and bills", () => {
     await assertSucceeds(getDoc(doc(as("rider"), "Riders", "rider")));
     await assertSucceeds(getDoc(doc(as("admin"), "Riders", "rider")));
   });
+  test("a rider can delete their profile and rider data together", async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), "Riders", "rider"), { isOnline: true }));
+    const db = as("rider");
+    const batch = writeBatch(db);
+    batch.delete(doc(db, "Riders", "rider"));
+    batch.delete(doc(db, "Users", "rider"));
+    await assertSucceeds(batch.commit());
+  });
   test("stranger cannot read someone else's order", async () => {
     await assertFails(getDoc(doc(as("stranger"), "OnlineOrders", "oA")));
   });
@@ -265,6 +283,17 @@ describe("orders, items and bills", () => {
     await assertSucceeds(updateDoc(doc(as("rider"), "OnlineOrders", "oA"), { status: "picked_up" }));
     await assertFails(updateDoc(doc(as("rider"), "OnlineOrders", "oA"), { total: 0 }));
     await assertFails(updateDoc(doc(as("rider"), "OnlineOrders", "oB"), { status: "picked_up" }));
+  });
+  test("only approved riders see open jobs, and only while they wait for a rider", async () => {
+    await env.withSecurityRulesDisabled((c) =>
+      setDoc(doc(c.firestore(), "OnlineOrders", "oOpen"), { shopId: "shopA", customerUid: "customer", status: "ready_for_pickup", riderId: null }));
+    const openJobs = (uid) => getDocs(query(collection(as(uid), "OnlineOrders"), where("status", "==", "ready_for_pickup"), limit(50)));
+    await assertSucceeds(openJobs("approvedRider"));
+    await assertFails(openJobs("rider"));
+    await assertFails(openJobs("customer"));
+    await assertFails(getDoc(doc(as("rider"), "OnlineOrders", "oOpen")));
+    await assertFails(getDoc(doc(as("approvedRider"), "OnlineOrders", "oB")));
+    await assertFails(updateDoc(doc(as("approvedRider"), "OnlineOrders", "oOpen"), { riderId: "approvedRider" }));
   });
   test("items follow their order's shop", async () => {
     await assertSucceeds(getDocs(query(collection(as("ownerA"), "Items"), where("orderID", "==", "oA"))));

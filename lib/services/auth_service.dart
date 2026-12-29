@@ -82,6 +82,7 @@ class AuthService extends GetxService {
           "Country Partners",
           // "Users",
           "Merchants",
+          "Riders",
           "Promotions",
           "Action Log",
           "Subscriptions",
