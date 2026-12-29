@@ -47,7 +47,7 @@ class DataService extends GetxService {
       await ref.putData(
         doc!,
         SettableMetadata(
-          contentType: mime(ext),
+          contentType: mimeFromExtension(ext.toLowerCase()),
         ),
       );
       String url = await ref.getDownloadURL();
@@ -74,7 +74,7 @@ class DataService extends GetxService {
       await ref.putData(
         doc!,
         SettableMetadata(
-          contentType: mime(ext),
+          contentType: mimeFromExtension(ext.toLowerCase()),
         ),
       );
       String url = await ref.getDownloadURL();

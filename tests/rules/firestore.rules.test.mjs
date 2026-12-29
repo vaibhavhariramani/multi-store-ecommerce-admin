@@ -21,6 +21,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 
 const PROJECT_ID = "demo-local-bazaar-rules";
@@ -44,10 +45,17 @@ function as(uid, email) {
 }
 const anon = () => env.unauthenticatedContext().firestore();
 
+/** The fields of an order that the rules look at, as the Client app writes them. */
+const newOrder = (extra = {}) => ({
+  shopId: "shopA", customerUid: "customer", status: "placed", riderId: null,
+  paymentMethod: "COD", paymentStatus: "pending", total: 10, ...extra,
+});
+const newItem = (orderID, extra = {}) => ({ orderID, name: "Apple", productId: "pA", pieces: 1, price: 10, total: 10, ...extra });
+
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: PROJECT_ID,
-    firestore: { rules: readFileSync(new URL("../../firestore.rules", import.meta.url), "utf8") },
+    firestore: { rules: readFileSync(process.env.FIRESTORE_RULES || new URL("../../firestore.rules", import.meta.url), "utf8") },
   });
 });
 
@@ -207,16 +215,48 @@ describe("orders, items and bills", () => {
   });
   test("customer places a clean order and reads their own", async () => {
     const db = as("customer");
-    await assertSucceeds(setDoc(doc(db, "OnlineOrders", "oNew"), { shopId: "shopA", customerUid: "customer", status: "placed", riderId: null }));
-    await assertSucceeds(setDoc(doc(db, "Items", "iNew"), { orderID: "oNew", name: "Apple" }));
+    await assertSucceeds(setDoc(doc(db, "OnlineOrders", "oNew"), newOrder({ shopId: "shopA", customerUid: "customer", status: "placed", riderId: null })));
+    await assertSucceeds(setDoc(doc(db, "Items", "iNew"), newItem("oNew")));
     await assertSucceeds(getDocs(query(collection(db, "OnlineOrders"), where("customerUid", "==", "customer"))));
   });
   test("customer cannot pre-set status or rider, or order for someone else", async () => {
     const db = as("customer");
-    await assertFails(setDoc(doc(db, "OnlineOrders", "o1"), { shopId: "shopA", customerUid: "customer", status: "delivered", riderId: null }));
-    await assertFails(setDoc(doc(db, "OnlineOrders", "o2"), { shopId: "shopA", customerUid: "customer", status: "placed", riderId: "rider" }));
-    await assertFails(setDoc(doc(db, "OnlineOrders", "o3"), { shopId: "shopA", customerUid: "stranger", status: "placed", riderId: null }));
-    await assertFails(setDoc(doc(db, "OnlineOrders", "o4"), { shopId: "noSuchShop", customerUid: "customer", status: "placed", riderId: null }));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "o1"), newOrder({ shopId: "shopA", customerUid: "customer", status: "delivered", riderId: null })));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "o2"), newOrder({ shopId: "shopA", customerUid: "customer", status: "placed", riderId: "rider" })));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "o3"), newOrder({ shopId: "shopA", customerUid: "stranger", status: "placed", riderId: null })));
+    await assertFails(setDoc(doc(db, "OnlineOrders", "o4"), newOrder({ shopId: "noSuchShop", customerUid: "customer", status: "placed", riderId: null })));
+  });
+  test("the app's checkout, which writes an order and its lines together, works", async () => {
+    const db = as("customer");
+    const batch = writeBatch(db);
+    batch.set(doc(db, "OnlineOrders", "oBatch"), newOrder());
+    for (let i = 0; i < 40; i++) batch.set(doc(collection(db, "Items")), newItem("oBatch"));
+    await assertSucceeds(batch.commit());
+  });
+  test("customer cannot write a paid order, a negative total or the price check result", async () => {
+    const db = as("customer");
+    for (const extra of [
+      { paymentStatus: "paid" },
+      { paymentMethod: "ONLINE" },
+      { total: -100 },
+      { priceCheck: { ok: true } },
+    ]) {
+      await assertFails(setDoc(doc(db, "OnlineOrders", "oBad"), newOrder(extra)));
+    }
+  });
+  test("lines can't be added to someone else's order, with silly quantities, or once the shop has started", async () => {
+    await assertFails(setDoc(doc(as("stranger"), "Items", "x"), newItem("oB")));
+    await assertFails(setDoc(doc(as("customer"), "Items", "x"), newItem("oB", { pieces: -5 })));
+    await assertSucceeds(updateDoc(doc(as("ownerB"), "OnlineOrders", "oB"), { status: "confirmed" }));
+    await assertFails(setDoc(doc(as("customer"), "Items", "x"), newItem("oB")));
+  });
+  test("a self-made shop admin cannot follow riders' live location", async () => {
+    await env.withSecurityRulesDisabled((c) =>
+      setDoc(doc(c.firestore(), "Riders", "rider"), { location: { latitude: 1, longitude: 1 }, isOnline: true }));
+    await assertFails(getDoc(doc(as("ownerB"), "Riders", "rider")));
+    await assertFails(getDocs(collection(as("ownerB"), "Riders")));
+    await assertSucceeds(getDoc(doc(as("rider"), "Riders", "rider")));
+    await assertSucceeds(getDoc(doc(as("admin"), "Riders", "rider")));
   });
   test("stranger cannot read someone else's order", async () => {
     await assertFails(getDoc(doc(as("stranger"), "OnlineOrders", "oA")));
