@@ -215,7 +215,9 @@ class AuthService extends GetxService {
         }
         _controllersOwnerId = _user.id;
         loggedUser = _user.user_type;
-        userType(_user.user_type ?? UserType.ADMIN);
+        // Never fall back to the platform-admin role: a profile that
+        // failed to load keeps whatever role is already shown.
+        if (_user.user_type != null) userType(_user.user_type!);
         _reapplyRoutesReliably(user.value!);
         // Remember the role so a future refresh can render the nav
         // instantly (see _applyCachedRoleForInstantNav) instead of showing
@@ -255,6 +257,7 @@ class AuthService extends GetxService {
     if (cachedRoleName == null) return;
     final UserType? cachedType = getUserTypeFromString(cachedRoleName);
     if (cachedType == null) return;
+    userType(cachedType);
     _reapplyRoutesReliably(Users(user_type: cachedType));
   }
 
@@ -262,6 +265,12 @@ class AuthService extends GetxService {
     if (isAuthenticated && user.value == null) {
       readAuthToken();
       if (authToken != null) {
+        // On a cold start Firebase Auth restores the saved session
+        // asynchronously. Reading the profile before that finishes runs
+        // unauthenticated, the security rules deny it, and the app used to
+        // fall back to the platform-admin dashboard with nothing loading.
+        // authStateChanges() emits its first value once restore is done.
+        await _auth.authStateChanges().first;
         final Users fetchedUser = await fetchUserDetails(authToken);
         user(fetchedUser);
         // The dashboard shell (drawer/nav menu) has already been built by

@@ -25,7 +25,8 @@ class CreateBillView extends StatelessWidget {
         width: Get.width * 0.92,
         height: Get.height * 0.92,
         child: BarcodeKeyboardListener(
-          onBarcodeScanned: (String barcode) => controller.addByBarcode(barcode),
+          onBarcodeScanned: (String barcode) =>
+              controller.addByBarcode(barcode),
           child: Column(
             children: [
               _header(context),
@@ -65,59 +66,66 @@ class CreateBillView extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(right: 44),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: compact ? MediaQuery.of(context).size.width - 200 : 260,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Create Bill',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            'Scan a barcode anywhere on this screen to add an item',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, color: Colors.grey),
-                          ),
-                        ],
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        // Room left after the two 48 pt icon buttons and gaps.
+                        width: compact
+                            ? (constraints.maxWidth - 120).clamp(80.0, 400.0)
+                            : 260,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Create Bill',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 20, fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              'Scan a barcode anywhere on this screen to add an item',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style:
+                                  TextStyle(fontSize: 12, color: Colors.grey),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    if (compact) ...[
-                      IconButton.outlined(
-                        tooltip: 'Add from Database',
-                        onPressed: () => _showAddFromDbDialog(context),
-                        icon: const Icon(Icons.grid_view_rounded),
-                      ),
-                      const SizedBox(width: 4),
-                      IconButton.filled(
-                        tooltip: 'Add Custom Item',
-                        onPressed: () => _showAddCustomItemDialog(context),
-                        icon: const Icon(Icons.add),
-                      ),
-                    ] else ...[
-                      OutlinedButton.icon(
-                        onPressed: () => _showAddFromDbDialog(context),
-                        icon: const Icon(Icons.grid_view_rounded),
-                        label: const Text('Add from Database'),
-                      ),
-                      const SizedBox(width: 8),
-                      ElevatedButton.icon(
-                        onPressed: () => _showAddCustomItemDialog(context),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add Custom Item'),
-                      ),
+                      const SizedBox(width: 12),
+                      if (compact) ...[
+                        IconButton.outlined(
+                          tooltip: 'Add from Database',
+                          onPressed: () => _showAddFromDbDialog(context),
+                          icon: const Icon(Icons.grid_view_rounded),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton.filled(
+                          tooltip: 'Add Custom Item',
+                          onPressed: () => _showAddCustomItemDialog(context),
+                          icon: const Icon(Icons.add),
+                        ),
+                      ] else ...[
+                        OutlinedButton.icon(
+                          onPressed: () => _showAddFromDbDialog(context),
+                          icon: const Icon(Icons.grid_view_rounded),
+                          label: const Text('Add from Database'),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton.icon(
+                          onPressed: () => _showAddCustomItemDialog(context),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Add Custom Item'),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -157,12 +165,14 @@ class CreateBillView extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         itemCount: controller.billItems.length,
         separatorBuilder: (_, __) => const Divider(height: 1),
-        itemBuilder: (context, index) => _billItemRow(controller.billItems[index]),
+        itemBuilder: (context, index) =>
+            _billItemRow(controller.billItems[index]),
       );
     });
   }
 
   Widget _billItemRow(BillLineItem item) {
+    if (Get.width < 600) return _compactBillItemRow(item);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -187,7 +197,8 @@ class CreateBillView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(item.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
                 Obx(() => Text(
                       '${controller.shopCurrency.value} ${item.price.toStringAsFixed(2)}',
                       style: const TextStyle(color: Colors.grey),
@@ -228,6 +239,90 @@ class CreateBillView extends StatelessWidget {
     );
   }
 
+  // On phones the one-line row left the name a few pixels wide, so it
+  // wrapped one letter per line. Put the controls on a second line instead.
+  Widget _compactBillItemRow(BillLineItem item) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image.network(
+                  (item.imageUrl?.isNotEmpty ?? false) ? item.imageUrl! : noImg,
+                  width: 40,
+                  height: 40,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    width: 40,
+                    height: 40,
+                    color: Colors.grey.shade200,
+                    child: const Icon(Icons.shopping_bag_outlined, size: 20),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Obx(() => Text(
+                          '${controller.shopCurrency.value} ${item.price.toStringAsFixed(2)}',
+                          style: const TextStyle(color: Colors.grey),
+                        )),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                tooltip: 'Remove',
+                onPressed: () => controller.removeItem(item),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              const SizedBox(width: 44),
+              IconButton(
+                icon: const Icon(Icons.remove_circle_outline),
+                tooltip: 'Decrease',
+                onPressed: () => controller.decrement(item),
+              ),
+              Obx(() => SizedBox(
+                    width: 28,
+                    child: Text(
+                      '${item.quantity.value}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  )),
+              IconButton(
+                icon: const Icon(Icons.add_circle_outline),
+                tooltip: 'Increase',
+                onPressed: () => controller.increment(item),
+              ),
+              const Spacer(),
+              Obx(() => Text(
+                    '${controller.shopCurrency.value} ${item.lineTotal.toStringAsFixed(2)}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  )),
+              const SizedBox(width: 12),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _footer(BuildContext context) {
     return Obx(() {
       if (controller.billCreated.value) {
@@ -243,8 +338,8 @@ class CreateBillView extends StatelessWidget {
                 Expanded(
                   child: TextField(
                     controller: controller.customerNameController,
-                    decoration:
-                        const InputDecoration(labelText: 'Customer name (optional)'),
+                    decoration: const InputDecoration(
+                        labelText: 'Customer name (optional)'),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -265,7 +360,8 @@ class CreateBillView extends StatelessWidget {
               children: [
                 Obx(() => Text(
                       'Total: ${controller.shopCurrency.value} ${controller.total.toStringAsFixed(2)}',
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                          fontSize: 20, fontWeight: FontWeight.bold),
                     )),
                 Obx(() => ElevatedButton.icon(
                       onPressed: controller.isCreatingBill.value
@@ -303,7 +399,8 @@ class CreateBillView extends StatelessWidget {
         children: [
           Text(
             'Bill ${controller.lastInvoiceNumber ?? ''} created successfully',
-            style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green),
+            style: const TextStyle(
+                fontWeight: FontWeight.bold, color: Colors.green),
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -363,7 +460,8 @@ class CreateBillView extends StatelessWidget {
               ),
               TextField(
                 controller: priceCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(labelText: 'Price'),
               ),
               TextField(
@@ -382,7 +480,8 @@ class CreateBillView extends StatelessWidget {
               final double? price = double.tryParse(priceCtrl.text.trim());
               final int qty = int.tryParse(qtyCtrl.text.trim()) ?? 1;
               if (name.isEmpty || price == null || price <= 0 || qty <= 0) {
-                Fluttertoast.showToast(msg: 'Enter a valid name, price and quantity');
+                Fluttertoast.showToast(
+                    msg: 'Enter a valid name, price and quantity');
                 return;
               }
               controller.addCustomItem(name: name, price: price, quantity: qty);
@@ -418,7 +517,8 @@ class CreateBillView extends StatelessWidget {
                       children: [
                         const Text(
                           'Add from Database',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.bold),
                         ),
                         IconButton(
                           icon: const Icon(Icons.close),
@@ -433,7 +533,8 @@ class CreateBillView extends StatelessWidget {
                     ),
                     Expanded(
                       child: products.isEmpty
-                          ? const Center(child: Text('No products found for this shop'))
+                          ? const Center(
+                              child: Text('No products found for this shop'))
                           : GridView.builder(
                               gridDelegate:
                                   // Four fixed columns made ~45 pt tiles on a
@@ -474,7 +575,9 @@ class CreateBillView extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: Image.network(
-                    (product.img_token?.isNotEmpty ?? false) ? product.img_token! : noImg,
+                    (product.img_token?.isNotEmpty ?? false)
+                        ? product.img_token!
+                        : noImg,
                     fit: BoxFit.cover,
                     width: double.infinity,
                     errorBuilder: (_, __, ___) =>
@@ -487,7 +590,8 @@ class CreateBillView extends StatelessWidget {
                 product.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                style:
+                    const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
               ),
               Text(
                 '${product.currency_type ?? ''} ${product.price.toStringAsFixed(2)}',
