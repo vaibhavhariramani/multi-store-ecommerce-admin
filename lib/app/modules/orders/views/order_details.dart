@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../constants/order_status.dart';
 import '../../../../models/Orders.dart';
+import '../../../../models/RiderAccount.dart';
 import '../../../../services/fetch_data.dart';
 import 'items_details.dart';
 
@@ -95,7 +96,7 @@ class _OrderDetailsState extends State<OrderDetails> {
     _order = order;
     // Pre-selects the currently-assigned rider's radio button below —
     // this used to read deliveryPersonPhoto (an image URL), which never
-    // matched an Employee doc id, so the picker never showed a selection
+    // matched a rider's id, so the picker never showed a selection
     // even when a rider was already assigned.
     status = order.status;
     delivery = order.riderId;
@@ -474,19 +475,19 @@ class _OrderDetailsState extends State<OrderDetails> {
                 children: [
                   const ListTile(
                     title: Text(
-                      'DeliveryBoy Details',
+                      'Delivery rider',
                       style:
                           TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                     ),
                   ),
                   StreamBuilder<QuerySnapshot>(
-                    stream: FetchService.to.employee(),
+                    stream: FetchService.to.riders(),
                     builder: (context, snapshot) {
                       if (snapshot.hasError) {
                         return Padding(
                           padding: const EdgeInsets.all(16.0),
                           child: Text(
-                              'Could not load delivery boys: ${snapshot.error}'),
+                              'Could not load riders: ${snapshot.error}'),
                         );
                       }
                       if (snapshot.connectionState == ConnectionState.waiting) {
@@ -495,12 +496,19 @@ class _OrderDetailsState extends State<OrderDetails> {
                           child: Center(child: CircularProgressIndicator()),
                         );
                       }
-                      final docs = snapshot.data?.docs ?? [];
-                      if (docs.isEmpty) {
+                      final List<RiderAccount> riders = assignableRiders(
+                        (snapshot.data?.docs ?? []).map((doc) =>
+                            RiderAccount.fromMap(
+                                doc.id, doc.data() as Map<String, dynamic>)),
+                        assignedRiderId: delivery,
+                      );
+                      if (riders.isEmpty) {
                         return const Padding(
                           padding: EdgeInsets.all(16.0),
                           child: Text(
-                            'No delivery staff found.',
+                            'No approved riders yet. Riders sign up in the '
+                            'delivery app, then a platform admin approves '
+                            'them on the Riders page.',
                             style: TextStyle(color: Colors.grey),
                           ),
                         );
@@ -508,11 +516,10 @@ class _OrderDetailsState extends State<OrderDetails> {
                       return ListView.builder(
                         physics: BouncingScrollPhysics(),
                         shrinkWrap: true,
-                        itemCount: docs.length,
+                        itemCount: riders.length,
                         itemBuilder: (BuildContext context, int index) {
-                          Map<String, dynamic> data =
-                              docs[index].data() as Map<String, dynamic>;
-                          final String? image = data['image']?.toString();
+                          final RiderAccount rider = riders[index];
+                          final String? image = rider.photoUrl;
                           return ListTile(
                             leading: Container(
                                 width: 60,
@@ -524,13 +531,13 @@ class _OrderDetailsState extends State<OrderDetails> {
                                             const Icon(Icons.person, size: 40),
                                       )
                                     : const Icon(Icons.person, size: 40)),
-                            title: Text('${data['name']}'),
-                            subtitle: Text('${data['phone']}'),
+                            title: Text(rider.name),
+                            subtitle: Text(rider.phone),
                             trailing: Radio(
                               groupValue: delivery,
-                              value: docs[index].id,
+                              value: rider.id,
                               onChanged: (value) {
-                                _deliveryBoy(docs[index]);
+                                _assignRider(rider);
                               },
                             ),
                           );
@@ -562,7 +569,7 @@ class _OrderDetailsState extends State<OrderDetails> {
     } catch (e) {}
   }
 
-  Future _deliveryBoy(DocumentSnapshot snapshot) async {
+  Future<void> _assignRider(RiderAccount rider) async {
     CollectionReference referencer =
         FirebaseFirestore.instance.collection('OnlineOrders');
     try {
@@ -570,16 +577,24 @@ class _OrderDetailsState extends State<OrderDetails> {
       // straight to "picked_up" — pickup is a separate action the rider
       // confirms from the Delivery app once they're actually at the shop.
       await referencer.doc(_order?.orderId).update({
-        'riderId': snapshot.id,
-        'riderName': snapshot['name'],
-        'riderPhone': snapshot['phone'],
+        'riderId': rider.id,
+        'riderName': rider.name,
+        'riderPhone': rider.phone,
         'status': OrderStatus.riderAssigned,
+        'riderAssignedAt': FieldValue.serverTimestamp(),
       });
+      if (!mounted) return;
       setState(() {
-        delivery = snapshot.id;
+        delivery = rider.id;
         status = OrderStatus.riderAssigned;
       });
-    } catch (e) {}
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${rider.name} is assigned to this order.')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Could not assign the rider. Please try again.')));
+    }
   }
 }
 

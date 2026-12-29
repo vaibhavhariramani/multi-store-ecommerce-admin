@@ -250,8 +250,12 @@ class FetchService extends GetxService {
         .snapshots();
   }
 
-  Stream<QuerySnapshot> employee() {
-    return Collection.collection('Employee').snapshots();
+  /// Every rider account from the delivery app. Shop admins may only run
+  /// this query with the userType filter (see firestore.rules).
+  Stream<QuerySnapshot> riders() {
+    return Collection.collection('Users')
+        .where('userType', isEqualTo: 'RIDER')
+        .snapshots();
   }
 
   /// A single order by its own document id - used by the Order Details

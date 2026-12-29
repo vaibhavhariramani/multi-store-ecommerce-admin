@@ -18,6 +18,7 @@ abstract class Routes {
   static const HELP = _Paths.HELP;
   static const STOREFRONT = _Paths.STOREFRONT;
   static const CUSTOMERS = _Paths.CUSTOMERS;
+  static const RIDERS = _Paths.RIDERS;
   static const SETTINGS = _Paths.SETTINGS;
   static const TEAM = _Paths.TEAM;
   static const PROMOTIONS = _Paths.PROMOTIONS;
@@ -38,6 +39,7 @@ abstract class _Paths {
   static const HELP = '/help';
   static const STOREFRONT = '/storefront';
   static const CUSTOMERS = '/customers';
+  static const RIDERS = '/riders';
   static const SETTINGS = '/settings';
   static const TEAM = '/team';
   static const PROMOTIONS = '/promotions';

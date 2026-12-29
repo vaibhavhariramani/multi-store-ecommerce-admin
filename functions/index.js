@@ -446,6 +446,9 @@ exports.acceptDelivery = onCall(async (request) => {
   if (!riderUserSnap.exists || riderUserSnap.data().userType !== "RIDER") {
     throw new HttpsError("permission-denied", "Only rider accounts can accept deliveries.");
   }
+  if (riderUserSnap.data().riderApproved !== true) {
+    throw new HttpsError("permission-denied", "Your rider account is waiting for approval.");
+  }
 
   const riderOpsSnap = await db.collection("Riders").doc(riderId).get();
   const riderLocation = riderOpsSnap.exists ? riderOpsSnap.data().location : null;
@@ -548,17 +551,26 @@ exports.notifyNearbyRidersOnReadyForPickup = onDocumentUpdated(
     // scale; a geohash-scoped query is the eventual replacement if the
     // online-rider pool grows large enough for this to matter.
     const ridersSnap = await db.collection("Riders").where("isOnline", "==", true).limit(200).get();
-    const tokens = [];
+    const nearby = [];
     ridersSnap.forEach((doc) => {
       const rider = doc.data();
       const loc = rider.location;
       if (!loc || typeof loc.latitude !== "number" || typeof loc.longitude !== "number") return;
       const distanceKm = haversineKm(loc.latitude, loc.longitude, shopLat, shopLon);
       if (distanceKm <= radiusKm && typeof rider.fcmToken === "string" && rider.fcmToken.length > 0) {
-        tokens.push(rider.fcmToken);
+        nearby.push({ uid: doc.id, token: rider.fcmToken });
       }
     });
+    if (nearby.length === 0) return;
 
+    // Only riders a platform admin has approved hear about open jobs.
+    const userSnaps = await db.getAll(...nearby.map((r) => db.collection("Users").doc(r.uid)));
+    const tokens = nearby
+      .filter((_, i) => {
+        const user = userSnaps[i].data();
+        return user && user.userType === "RIDER" && user.riderApproved === true;
+      })
+      .map((r) => r.token);
     if (tokens.length === 0) return;
 
     await admin.messaging().sendEachForMulticast({
