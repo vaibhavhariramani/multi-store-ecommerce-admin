@@ -268,6 +268,14 @@ describe("orders, items and bills", () => {
     await assertSucceeds(getDoc(doc(as("rider"), "Riders", "rider")));
     await assertSucceeds(getDoc(doc(as("admin"), "Riders", "rider")));
   });
+  test("a rider can delete their profile and rider data together", async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), "Riders", "rider"), { isOnline: true }));
+    const db = as("rider");
+    const batch = writeBatch(db);
+    batch.delete(doc(db, "Riders", "rider"));
+    batch.delete(doc(db, "Users", "rider"));
+    await assertSucceeds(batch.commit());
+  });
   test("stranger cannot read someone else's order", async () => {
     await assertFails(getDoc(doc(as("stranger"), "OnlineOrders", "oA")));
   });
