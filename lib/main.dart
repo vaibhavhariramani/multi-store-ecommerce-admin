@@ -63,35 +63,10 @@ Future<void> main() async {
   // (see the comment on overrideRootPage). So the public landing/sign-up/
   // onboarding flow for logged-out visitors is decided here instead,
   // before the dashboard shell is ever constructed, as a one-time
-  // synchronous check rather than a reactive callback that could re-fire.
-  // Reads the same GetStorage token key AuthService itself uses
-  // (see AuthService.readAuthToken/saveAuthToken) directly, since
-  // AuthService isn't registered with GetX until RootApp builds.
-  final bool hasSession = GetStorage().read('token') != null;
-  if (useEmulator && hasSession) {
-    // Confirmed live via the Playwright E2E suite: on a page load that
-    // expects to already be signed in (a cached token exists), Firebase
-    // Auth's own automatic persisted-session restore can still be
-    // in-flight against the Auth Emulator when the rest of the app
-    // starts - AuthService.getLogedInUserDetails() then reads Firestore
-    // using the cached uid immediately, with no Firebase-Auth-issued
-    // token attached yet, so firestore.rules' isOwner()/isStaff() reject
-    // it as unauthenticated. That read failure is treated the same as
-    // "no profile" (fail-closed by design), permanently leaving the
-    // dashboard on its unauthenticated-looking fallback (nav shows every
-    // item, role shows as "Unknown") since nothing retries it. Only ever
-    // waited out under the emulator flag - in production this restore is
-    // fast enough that the race isn't observable, per Firebase's normal
-    // web behavior.
-    try {
-      await FirebaseAuth.instance.authStateChanges().firstWhere((u) => u != null).timeout(
-            const Duration(seconds: 15),
-          );
-    } catch (_) {
-      // Fall through - AuthService's own existing fail-closed handling
-      // covers a session that genuinely never restores.
-    }
-  }
+  // check rather than a reactive callback that could re-fire.
+  // Firebase restores its session asynchronously, so this waits for it: a
+  // saved id with no live session behind it must open sign-in.
+  final bool hasSession = await AuthService.restoreSession();
   final String path = kIsWeb ? Uri.base.path : '/home';
   final bool isLandingFlowPath =
       path == '/' || path == '/signup' || path.startsWith('/onboarding');

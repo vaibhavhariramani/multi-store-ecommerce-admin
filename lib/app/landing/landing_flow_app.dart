@@ -35,10 +35,9 @@ import 'views/sign_up_view.dart';
 /// navigation) so refreshing mid-onboarding still resolves correctly
 /// through main.dart's routing gate. Only the onboarding→dashboard
 /// handoff still does a real full-page navigation (to `/home`), since
-/// that one has to leave this widget tree entirely for RootApp - and it's
-/// unaffected by the same race because RootApp's auth check
-/// (AuthService.isAuthenticated) reads a synchronous GetStorage token,
-/// never Firebase Auth SDK's own async session restore.
+/// that one has to leave this widget tree entirely for RootApp. main()
+/// waits for Firebase Auth to restore the session before choosing a screen
+/// (AuthService.restoreSession).
 class LandingFlowApp extends StatelessWidget {
   final String initialPath;
 

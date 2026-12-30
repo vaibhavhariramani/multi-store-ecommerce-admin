@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bot_toast/bot_toast.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_dashboard/flutter_dashboard.dart';
@@ -60,6 +62,10 @@ class HomeController extends GetxController {
   final RxBool isLoadingChart = false.obs;
 
   final RxBool isLoadingAlerts = false.obs;
+
+  /// False until the first dashboard numbers arrive (or fail to). The home
+  /// page shows its skeleton until then.
+  final RxBool hasFirstData = false.obs;
   final RxList<Map<String, dynamic>> newlyPlacedOrders =
       <Map<String, dynamic>>[].obs;
   final RxList<Product> lowStockProducts = <Product>[].obs;
@@ -181,13 +187,22 @@ class HomeController extends GetxController {
       if (userType == UserType.SHOP_ADMIN && shopId == null) return;
 
       await Future.wait([
-        _loadOrderTrendAndAlerts(shopId),
-        if (shopId != null) _loadStockAlerts(shopId),
+        _loadOrderTrendAndAlerts(shopId).whenComplete(() {
+          isLoadingChart(false);
+          hasFirstData(true);
+        }),
+        if (shopId != null) _loadStockAlerts(shopId).whenComplete(() => hasFirstData(true)),
         if (shopId != null) _loadRestrictionStatus(shopId),
-      ]);
+      ]).timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      BotToast.showText(
+        text: 'Some of your numbers could not be loaded. Check your connection and refresh.'.tr,
+        duration: 5.seconds,
+      );
     } catch (e) {
       print('Error loading dashboard: $e');
     } finally {
+      hasFirstData(true);
       // Always, so one failed read can't leave the metrics and chart
       // stuck on their skeletons for the rest of the session.
       isLoadingChart(false);

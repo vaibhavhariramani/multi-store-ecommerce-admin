@@ -74,8 +74,10 @@ class _OnboardingWizardViewState extends State<OnboardingWizardView> {
       setState(() => _sessionMissing = true);
       return;
     }
-    await AuthService.to.checkUser(email: user.email, userData: user.obs);
-    if (mounted) setState(() => _ready = true);
+    final bool opened =
+        await AuthService.to.checkUser(email: user.email, userData: user.obs);
+    if (!mounted) return;
+    setState(() => opened ? _ready = true : _sessionMissing = true);
   }
 
   /// Both ways out of the product step land here - finishing with a

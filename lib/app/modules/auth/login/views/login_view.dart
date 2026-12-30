@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dashboard/flutter_dashboard.dart';
 import 'package:vdsadmin/app/modules/auth/widgets/components/social_media_auth_button.dart';
+import '../../../../../services/auth_service.dart';
 import '../../../../../themes/app_theme.dart';
 import '../controllers/login_controller.dart';
 
@@ -14,7 +15,7 @@ class LoginView extends GetResponsiveView<LoginController> {
   Widget build(BuildContext context) {
     screen.context = context;
     return Scaffold(
-        body: ReactiveFormBuilder(
+        body: _withProgress(ReactiveFormBuilder(
       form: () => controller.emailLoginForm,
       builder: (BuildContext context, FormGroup _form, Widget? child) {
         return screen.isDesktop
@@ -28,7 +29,58 @@ class LoginView extends GetResponsiveView<LoginController> {
                 form: _form,
               );
       },
-    ));
+    )));
+  }
+
+  /// Why the last attempt failed. Stays until the next one.
+  Widget _signInError() {
+    return Obx(() {
+      final String message = AuthService.to.signInError.value;
+      if (message.isEmpty) return const SizedBox.shrink();
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: AppSpacing.lg),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: AppSemanticColors.dangerBg,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: AppText.bodySmall.copyWith(color: AppSemanticColors.danger),
+        ),
+      );
+    });
+  }
+
+  /// Covers the form with a spinner while a sign-in is being checked.
+  Widget _withProgress(Widget form) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        form,
+        Obx(() {
+          if (!controller.isAuthProcessing.value) return const SizedBox.shrink();
+          final ThemeData theme = Theme.of(screen.context);
+          return AbsorbPointer(
+            child: ColoredBox(
+              color: theme.scaffoldBackgroundColor.withOpacity(0.92),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CircularProgressIndicator(color: AppColors.brand),
+                    const SizedBox(height: 20),
+                    Text('Signing you in…'.tr, style: theme.textTheme.titleMedium),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
+    );
   }
 
   Widget buildDesktopView({required FormGroup form}) {
@@ -448,6 +500,7 @@ class LoginView extends GetResponsiveView<LoginController> {
               color: Colors.transparent,
               height: 20,
             ),
+            _signInError(),
             _buildSubmitButton(screen.context),
             const Divider(
               color: Colors.transparent,
@@ -484,11 +537,7 @@ class LoginView extends GetResponsiveView<LoginController> {
             const Divider(),
             Flexible(
               child: Center(
-                child: AuthSocialMediaButtons(
-                  isProcessing: (bool _processing) {
-                    controller.isAuthProcessing(_processing);
-                  },
-                ),
+                child: AuthSocialMediaButtons(),
               ),
             ),
           ],
@@ -566,37 +615,23 @@ class LoginView extends GetResponsiveView<LoginController> {
   }
 
   Widget _buildSubmitButton(BuildContext context) {
-    final RxBool _isProcessing = false.obs;
-    return Obx(
-      () => Center(
-        child: LoadingButton(
-          onPressed: () async {
-            _isProcessing.value = true;
-            await controller.handleLogin().whenComplete(() {
-              _isProcessing.value = false;
-            });
-          },
-          defaultWidget: Text(
-            'Login to Continue',
-            textScaleFactor: Get.textScaleFactor,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: screen.context.isDarkMode
-                      ? Theme.of(context).textTheme.labelLarge?.color
-                      : Theme.of(context).scaffoldBackgroundColor,
-                ),
-          ),
-          loadingWidget: CircularProgressIndicator(
-            color: Theme.of(context).indicatorColor,
-          ),
-          color: _isProcessing.value
-              ? Colors.transparent
-              : Theme.of(context).primaryColor,
-          type: _isProcessing.value
-              ? LoadingButtonType.Outline
-              : LoadingButtonType.Elevated,
-          borderRadius: 10,
-          height: 56,
+    return Center(
+      child: LoadingButton(
+        onPressed: controller.handleLogin,
+        animate: false, // the page has its own spinner
+        defaultWidget: Text(
+          'Login to Continue',
+          textScaleFactor: Get.textScaleFactor,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: screen.context.isDarkMode
+                    ? Theme.of(context).textTheme.labelLarge?.color
+                    : Theme.of(context).scaffoldBackgroundColor,
+              ),
         ),
+        color: Theme.of(context).primaryColor,
+        type: LoadingButtonType.Elevated,
+        borderRadius: 10,
+        height: 56,
       ),
     );
   }
