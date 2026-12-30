@@ -5,7 +5,9 @@ import 'package:get/get.dart';
 import '../models/Bill.dart';
 import '../models/Orders.dart';
 import '../models/Product.dart';
+import '../models/RiderAccount.dart';
 import '../models/Shop.dart';
+import '../models/ShopRider.dart';
 import '../models/UserType.dart';
 import '../models/Users.dart';
 import 'auth_service.dart';
@@ -250,8 +252,40 @@ class FetchService extends GetxService {
         .snapshots();
   }
 
-  /// Every rider account from the delivery app. Shop admins may only run
-  /// this query with the userType filter (see firestore.rules).
+  /// The shop's own riders, who accepted its invitation.
+  Stream<QuerySnapshot> shopRiders(String shopId) {
+    return Collection.collection('ShopRiders')
+        .where('shopId', isEqualTo: shopId)
+        .snapshots();
+  }
+
+  /// The shop's rider invitations that haven't been accepted.
+  Stream<QuerySnapshot> riderInvites(String shopId) {
+    return Collection.collection('RiderInvites')
+        .where('shopId', isEqualTo: shopId)
+        .snapshots();
+  }
+
+  /// Who an order can be given to: the shop's own riders and, for platform
+  /// staff, every approved rider. Shop admins can't read other riders.
+  Stream<List<RiderAccount>> ridersForOrder(String shopId,
+      {required bool shopAdmin}) {
+    final Stream<List<RiderAccount>> own = shopRiders(shopId).map((s) => s.docs
+        .map((doc) =>
+            ShopRider.fromMap(doc.id, doc.data() as Map<String, dynamic>)
+                .toAccount())
+        .toList());
+    if (shopAdmin) return own.map((list) => mergeRiders(list, const []));
+    return own.asyncExpand((list) => riders().map((s) => mergeRiders(
+        list,
+        s.docs
+            .map((doc) => RiderAccount.fromMap(
+                doc.id, doc.data() as Map<String, dynamic>))
+            .where((rider) => rider.approved))));
+  }
+
+  /// Every rider account from the delivery app. Platform staff only (see
+  /// firestore.rules).
   Stream<QuerySnapshot> riders() {
     return Collection.collection('Users')
         .where('userType', isEqualTo: 'RIDER')

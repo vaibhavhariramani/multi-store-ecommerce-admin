@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 import '../../../../constants/order_status.dart';
 import '../../../../models/Orders.dart';
 import '../../../../models/RiderAccount.dart';
+import '../../../../models/UserType.dart';
+import '../../../../services/auth_service.dart';
 import '../../../../services/fetch_data.dart';
 import 'items_details.dart';
 
@@ -25,6 +27,11 @@ class _OrderDetailsState extends State<OrderDetails> {
   DateFormat format = DateFormat.yMMMMd('en_US');
   DateFormat time = DateFormat.jm();
   String? delivery;
+  String? _riderName;
+  String? _riderPhone;
+  Stream<List<RiderAccount>> _ridersStream = const Stream.empty();
+  final bool _isShopAdmin =
+      AuthService.to.userType.value == UserType.SHOP_ADMIN;
 
   /// DropdownButton requires `value` to exactly match one of `items`, or it
   /// throws. An order can carry a status string that predates this
@@ -100,6 +107,10 @@ class _OrderDetailsState extends State<OrderDetails> {
     // even when a rider was already assigned.
     status = order.status;
     delivery = order.riderId;
+    _riderName = order.deliveryPersonName;
+    _riderPhone = order.deliveryPersonPhone;
+    _ridersStream = FetchService.to
+        .ridersForOrder(order.shopId, shopAdmin: _isShopAdmin);
     // Items are always written with `orderID` set to the order's own
     // document id (see the client app's checkout code) - querying by that
     // directly instead of the redundant `cartId`/`CartItemsId` field is
@@ -480,8 +491,8 @@ class _OrderDetailsState extends State<OrderDetails> {
                           TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                     ),
                   ),
-                  StreamBuilder<QuerySnapshot>(
-                    stream: FetchService.to.riders(),
+                  StreamBuilder<List<RiderAccount>>(
+                    stream: _ridersStream,
                     builder: (context, snapshot) {
                       if (snapshot.hasError) {
                         return Padding(
@@ -496,20 +507,25 @@ class _OrderDetailsState extends State<OrderDetails> {
                           child: Center(child: CircularProgressIndicator()),
                         );
                       }
-                      final List<RiderAccount> riders = assignableRiders(
-                        (snapshot.data?.docs ?? []).map((doc) =>
-                            RiderAccount.fromMap(
-                                doc.id, doc.data() as Map<String, dynamic>)),
-                        assignedRiderId: delivery,
+                      final List<RiderAccount> riders = withAssigned(
+                        snapshot.data ?? const [],
+                        id: delivery,
+                        name: _riderName,
+                        phone: _riderPhone,
                       );
                       if (riders.isEmpty) {
-                        return const Padding(
-                          padding: EdgeInsets.all(16.0),
+                        return Padding(
+                          padding: const EdgeInsets.all(16.0),
                           child: Text(
-                            'No approved riders yet. Riders sign up in the '
-                            'delivery app, then a platform admin approves '
-                            'them on the Riders page.',
-                            style: TextStyle(color: Colors.grey),
+                            _isShopAdmin
+                                ? 'You have no riders yet. Add them on the '
+                                    'Riders page, or set the order to Ready '
+                                    'For Pickup so an approved Local Bazaar '
+                                    'rider nearby can take it.'
+                                : 'No riders yet. Riders sign up in the '
+                                    'delivery app, then a platform admin '
+                                    'approves them on the Riders page.',
+                            style: const TextStyle(color: Colors.grey),
                           ),
                         );
                       }
@@ -586,6 +602,8 @@ class _OrderDetailsState extends State<OrderDetails> {
       if (!mounted) return;
       setState(() {
         delivery = rider.id;
+        _riderName = rider.name;
+        _riderPhone = rider.phone;
         status = OrderStatus.riderAssigned;
       });
       ScaffoldMessenger.of(context).showSnackBar(

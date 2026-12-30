@@ -403,7 +403,7 @@ class AppPages {
         title: 'Riders',
         page: GetPage(
           name: _Paths.RIDERS,
-          page: () => const RidersView(),
+          page: () => const RidersPage(),
           binding: RidersBinding(),
           middlewares: [EnsureAuthenticated()],
         ),

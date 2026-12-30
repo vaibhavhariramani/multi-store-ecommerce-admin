@@ -38,6 +38,7 @@ It is one of three apps in [Local Bazaar](https://github.com/vaibhavhariramani/l
 | 🛍️ | **Storefront editor** | Theme, banners, home page sections, navigation, pages, custom URL and a live preview. |
 | 👥 | **Customers** | Customer list and account deletion requests. |
 | ✉️ | **Invitations and promotions** | Invite merchants and team members; schedule promotional email campaigns through the Firebase Trigger Email extension. |
+| 🛵 | **Your own riders** | A shop admin invites riders by email or phone on the Riders page. Whoever accepts in the rider app sees and delivers only that shop's orders. |
 | 🚚 | **Rider dispatch backend** | The `acceptDelivery` and `notifyNearbyRidersOnReadyForPickup` Cloud Functions behind the rider app. |
 | 📝 | **Activity logs** | See who changed what. |
 | 🧪 | **Offline demo** | Runs fully against the Firebase emulators with a seeded marketplace and shop owner, no cloud project needed. |

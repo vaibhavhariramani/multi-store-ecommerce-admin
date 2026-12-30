@@ -8,7 +8,7 @@ class RiderAccount {
   final String? photoUrl;
 
   /// Set by a platform admin on the Riders page. Until then the rider can
-  /// sign in but sees no open jobs and can't be assigned an order.
+  /// sign in but sees no open jobs, except those of shops they ride for.
   final bool approved;
 
   const RiderAccount({
@@ -37,10 +37,27 @@ class RiderAccount {
   }
 }
 
-/// The riders an order can be given to: approved ones, plus whoever already
-/// has it, sorted by name.
-List<RiderAccount> assignableRiders(Iterable<RiderAccount> riders,
-    {String? assignedRiderId}) {
-  return riders.where((r) => r.approved || r.id == assignedRiderId).toList()
+/// A shop's own riders plus [approved] ones, each once, sorted by name.
+List<RiderAccount> mergeRiders(
+    Iterable<RiderAccount> own, Iterable<RiderAccount> approved) {
+  final Map<String, RiderAccount> byId = {
+    for (final RiderAccount r in approved) r.id: r,
+    for (final RiderAccount r in own) r.id: r,
+  };
+  return byId.values.toList()
     ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+}
+
+/// [riders], with whoever already has the order added when they are no longer
+/// in the list.
+List<RiderAccount> withAssigned(List<RiderAccount> riders,
+    {String? id, String? name, String? phone}) {
+  if (id == null || id.isEmpty || riders.any((r) => r.id == id)) return riders;
+  return [
+    RiderAccount(
+        id: id,
+        name: name == null || name.isEmpty ? 'Rider' : name,
+        phone: phone ?? ''),
+    ...riders,
+  ];
 }

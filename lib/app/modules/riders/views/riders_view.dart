@@ -2,8 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../../models/RiderAccount.dart';
+import '../../../../models/UserType.dart';
+import '../../../../services/auth_service.dart';
 import '../../../../themes/app_theme.dart';
 import '../controllers/riders_controller.dart';
+import 'shop_riders_view.dart';
+
+/// Platform admins approve riders for the whole marketplace; a shop admin
+/// manages their own shop's riders.
+class RidersPage extends StatelessWidget {
+  const RidersPage({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) => Obx(() =>
+      AuthService.to.userType.value == UserType.SHOP_ADMIN
+          ? const ShopRidersView()
+          : const RidersView());
+}
 
 class RidersView extends GetView<RidersController> {
   const RidersView({Key? key}) : super(key: key);
