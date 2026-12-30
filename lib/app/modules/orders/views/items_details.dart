@@ -62,7 +62,7 @@ class _ItemsDetailsState extends State<ItemsDetails> {
                       ),
                       subtitle: Text(
                         widget.data['description'] ??
-                            ' ${widget.data['quantity']}',
+                            ' ${widget.data['quantity'] ?? ''}',
                         style: TextStyle(fontSize: 14.0),
                       ),
                     ),
@@ -76,11 +76,15 @@ class _ItemsDetailsState extends State<ItemsDetails> {
                         padding: EdgeInsets.all(6),
                         child: Row(
                           children: [
-                            Text(
-                              '${widget.data['quantity']}',
-                              style: TextStyle(),
-                            ),
-                            Padding(padding: EdgeInsets.only(right: 8)),
+                            // Orders placed in the customer app carry no
+                            // pack size, which printed as "null".
+                            if (widget.data['quantity'] != null) ...[
+                              Text(
+                                '${widget.data['quantity']}',
+                                style: TextStyle(),
+                              ),
+                              Padding(padding: EdgeInsets.only(right: 8)),
+                            ],
                             Text(
                               '${widget.data['pieces']} pieces',
                               style: TextStyle(),

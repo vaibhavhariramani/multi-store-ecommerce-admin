@@ -20,6 +20,9 @@ All notable changes to this project are documented here. The format follows
 - Unit tests for `Product.fromJson`.
 
 ### Fixed
+- Shop owners can create bills again: the Firestore rules refused the lookup of
+  a new bill's number that billing does first. Needs a rules deploy.
+- Order items without a pack size no longer show "null".
 - Products without an offer price showed a price of 0 on the product cards.
 
 ### Already in the app before this changelog started
