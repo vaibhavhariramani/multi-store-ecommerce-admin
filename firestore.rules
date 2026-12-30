@@ -16,8 +16,9 @@ rules_version = '2';
 //   Regional manager COUNTRY_HEAD, MERCHANT     every shop (not yet region-scoped)
 //   Oversight        the above + AFFILIATES     read-only cross-shop views
 //   Shop admin       SHOP_ADMIN                 ONLY shops they own
-//   Rider            RIDER                      orders assigned to them; once a platform
-//                                               admin approves them, also open jobs
+//   Rider            RIDER                      orders assigned to them; open jobs of the
+//                                               shops they ride for; once a platform admin
+//                                               approves them, every shop's open jobs
 //   Customer         no userType / CUSTOMER     own profile, own orders
 //
 // SHOP_ADMIN is self-service (anyone can sign up as one), so it is treated
@@ -76,6 +77,21 @@ service cloud.firestore {
     function isApprovedRider() {
       return isRider() &&
         get(/databases/$(database)/documents/Users/$(request.auth.uid)).data.get('riderApproved', false) == true;
+    }
+
+    // A shop's own rider: they accepted the shop's invitation, which creates
+    // ShopRiders/{shopId}_{uid} (only the respondToShopInvite function can).
+    // riderApproved is false, rather than unset, once a platform admin has
+    // suspended the rider; that stops shop work too.
+    function hasShopRider(shopId, riderId) {
+      return shopId is string && riderId is string &&
+        exists(/databases/$(database)/documents/ShopRiders/$(shopId + '_' + riderId));
+    }
+
+    function isRiderOfShop(shopId) {
+      return isRider() &&
+        get(/databases/$(database)/documents/Users/$(request.auth.uid)).data.get('riderApproved', true) != false &&
+        hasShopRider(shopId, request.auth.uid);
     }
 
     // ---------- shop scoping ----------
@@ -223,10 +239,8 @@ service cloud.firestore {
     }
 
     match /Users/{userId} {
-      allow read: if isOwner(userId) || isOversight() ||
-        // Shop admins see rider profiles (assignment), never customers or
-        // other staff. Queries must filter on userType == 'RIDER'.
-        (myRole() == 'SHOP_ADMIN' && resource.data.get('userType', '') == 'RIDER');
+      // Shop admins see their own riders through ShopRiders instead.
+      allow read: if isOwner(userId) || isOversight();
       allow create: if isPlatformAdmin() ||
         (isOwner(userId) &&
           roleOf(request.resource.data) in selfServiceRoles() &&
@@ -256,6 +270,30 @@ service cloud.firestore {
       allow write: if isOwner(riderId) && isRider();
     }
 
+    // A shop's own riders: name and phone, copied when the rider accepts.
+    // Created only by the respondToShopInvite function. Either side can end it.
+    match /ShopRiders/{id} {
+      allow read: if isOversight() ||
+        (isSignedIn() && resource.data.riderId == request.auth.uid) ||
+        isShopOwner(resource.data.shopId);
+      allow delete: if (isSignedIn() && resource.data.riderId == request.auth.uid) ||
+        canManageShop(resource.data.shopId);
+      allow create, update: if false;
+    }
+
+    // Invitations waiting for a rider's answer, written by the
+    // inviteShopRider and respondToShopInvite functions. A rider sees the
+    // ones sent to their own confirmed email address.
+    match /RiderInvites/{id} {
+      allow read: if canManageShop(resource.data.shopId) ||
+        (isSignedIn() &&
+          request.auth.token.get('email_verified', false) == true &&
+          request.auth.token.get('email', '') != '' &&
+          resource.data.email == request.auth.token.email.lower());
+      allow delete: if canManageShop(resource.data.shopId);
+      allow create, update: if false;
+    }
+
     // ---------- orders ----------
 
     // Legacy generic orders shape (not written by current apps).
@@ -270,6 +308,15 @@ service cloud.firestore {
     // Client app checkout. A new order must belong to the caller, start in
     // the 'placed' state with no rider, and point at a real shop. Clients
     // may only create unpaid cash-on-delivery orders.
+    //
+    // A shop can hand an order to one of its own riders, or take it back.
+    function riderChoiceAllowed() {
+      return isShopManager() ||
+        request.resource.data.get('riderId', null) == resource.data.get('riderId', null) ||
+        request.resource.data.get('riderId', null) == null ||
+        hasShopRider(resource.data.get('shopId', ''), request.resource.data.get('riderId', null));
+    }
+
     match /OnlineOrders/{orderId} {
       allow create: if isSignedIn() &&
         request.resource.data.get('customerUid', '') == request.auth.uid &&
@@ -288,11 +335,12 @@ service cloud.firestore {
           isOversight() ||
           isShopOwner(resource.data.get('shopId', '')) ||
           // Open jobs: ready at the shop, waiting for a rider to accept.
-          (resource.data.get('status', '') == 'ready_for_pickup' && isApprovedRider()));
+          (resource.data.get('status', '') == 'ready_for_pickup' &&
+            (isApprovedRider() || isRiderOfShop(resource.data.get('shopId', '')))));
       // A rider may only advance the status/timestamps of an order already
       // assigned to them. riderId itself is set by the shop (order
       // details screen) or the acceptDelivery Cloud Function.
-      allow update: if canUpdateForShop() ||
+      allow update: if (canUpdateForShop() && riderChoiceAllowed()) ||
         (isRider() &&
           resource.data.get('riderId', '') == request.auth.uid &&
           request.resource.data.diff(resource.data).affectedKeys()
@@ -377,7 +425,7 @@ service cloud.firestore {
       return ['Shops', 'StoreCodes', 'ShopCategories', 'Category', 'Banners',
               'Countries', 'Regions', 'Products', 'PlatformConfig',
               'PromotionalCampaigns', 'mail', 'Notifications', 'Users',
-              'Riders', 'Orders', 'OnlineOrders', 'Items', 'Bills',
+              'Riders', 'ShopRiders', 'RiderInvites', 'Orders', 'OnlineOrders', 'Items', 'Bills',
               'Employee', 'ActivityLogs', 'InvitedUsers'];
     }
     match /{coll}/{docId} {

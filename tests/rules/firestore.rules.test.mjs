@@ -150,8 +150,9 @@ describe("user directory", () => {
     await assertFails(getDocs(collection(as("ownerA"), "Users")));
     await assertFails(getDoc(doc(as("ownerA"), "Users", "customer")));
   });
-  test("shop admin can read rider profiles via a filtered query", async () => {
-    await assertSucceeds(getDocs(query(collection(as("ownerA"), "Users"), where("userType", "==", "RIDER"))));
+  test("shop admin cannot browse rider profiles", async () => {
+    await assertFails(getDoc(doc(as("ownerA"), "Users", "rider")));
+    await assertFails(getDocs(query(collection(as("ownerA"), "Users"), where("userType", "==", "RIDER"))));
   });
   test("oversight roles can list users; everyone can read themselves", async () => {
     await assertSucceeds(getDocs(collection(as("admin"), "Users")));
@@ -311,6 +312,86 @@ describe("orders, items and bills", () => {
     await assertSucceeds(setDoc(doc(as("ownerA"), "Bills", "bA2"), { shopId: "shopA", total: 5 }));
     await assertFails(setDoc(doc(as("ownerA"), "Bills", "bX"), { shopId: "shopB", total: 5 }));
     await assertFails(updateDoc(doc(as("ownerA"), "Bills", "bB"), { total: 0 }));
+  });
+});
+
+describe("a shop's own riders", () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, "Users", "suspended"), { userType: "RIDER", riderApproved: false });
+      for (const [shop, uid] of [["shopA", "rider"], ["shopA", "suspended"], ["shopB", "approvedRider"]]) {
+        await setDoc(doc(db, "ShopRiders", `${shop}_${uid}`), { shopId: shop, riderId: uid, riderName: uid });
+      }
+      await setDoc(doc(db, "OnlineOrders", "openA"), { shopId: "shopA", customerUid: "customer", status: "ready_for_pickup", riderId: null });
+      await setDoc(doc(db, "OnlineOrders", "openB"), { shopId: "shopB", customerUid: "customer", status: "ready_for_pickup", riderId: null });
+      await setDoc(doc(db, "RiderInvites", "i1"), { shopId: "shopA", email: "ravi@example.com", phone: "", code: "ABCD2345", status: "pending" });
+    });
+  });
+  const openJobsOf = (uid, shop) =>
+    getDocs(query(collection(as(uid), "OnlineOrders"), where("shopId", "==", shop), where("status", "==", "ready_for_pickup"), limit(50)));
+
+  test("see that shop's open jobs, not another shop's or everyone's", async () => {
+    await assertSucceeds(openJobsOf("rider", "shopA"));
+    await assertSucceeds(getDoc(doc(as("rider"), "OnlineOrders", "openA")));
+    await assertFails(openJobsOf("rider", "shopB"));
+    await assertFails(getDoc(doc(as("rider"), "OnlineOrders", "openB")));
+    await assertFails(getDocs(query(collection(as("rider"), "OnlineOrders"), where("status", "==", "ready_for_pickup"))));
+    await assertFails(getDoc(doc(as("rider"), "OnlineOrders", "oB"))); // not ready yet
+    await assertFails(updateDoc(doc(as("rider"), "OnlineOrders", "openA"), { riderId: "rider" }));
+  });
+  test("lose access when suspended, removed, or no longer a rider", async () => {
+    await assertFails(openJobsOf("suspended", "shopA"));
+    await assertSucceeds(deleteDoc(doc(as("ownerA"), "ShopRiders", "shopA_rider")));
+    await assertFails(openJobsOf("rider", "shopA"));
+    await env.withSecurityRulesDisabled((c) =>
+      setDoc(doc(c.firestore(), "ShopRiders", "shopA_customer"), { shopId: "shopA", riderId: "customer" }));
+    await assertFails(openJobsOf("customer", "shopA"));
+  });
+  test("nobody adds a rider from a client", async () => {
+    for (const uid of ["ownerA", "rider", "stranger", "merchant"]) {
+      await assertFails(setDoc(doc(as(uid), "ShopRiders", `shopA_${uid}`), { shopId: "shopA", riderId: uid }));
+      await assertFails(setDoc(doc(as(uid), "RiderInvites", "iNew"), { shopId: "shopA", code: "X" }));
+    }
+    await assertFails(updateDoc(doc(as("ownerA"), "ShopRiders", "shopA_rider"), { riderName: "x" }));
+    await assertFails(updateDoc(doc(as("ownerA"), "RiderInvites", "i1"), { shopId: "shopB" }));
+  });
+  test("are listed and removed only by their own shop, or themselves", async () => {
+    const team = (uid, shop) => getDocs(query(collection(as(uid), "ShopRiders"), where("shopId", "==", shop)));
+    await assertSucceeds(team("ownerA", "shopA"));
+    await assertSucceeds(team("coAdminA", "shopA"));
+    await assertFails(team("ownerA", "shopB"));
+    await assertFails(team("customer", "shopA"));
+    await assertFails(getDocs(collection(as("ownerA"), "ShopRiders")));
+    await assertSucceeds(getDocs(query(collection(as("rider"), "ShopRiders"), where("riderId", "==", "rider"))));
+    await assertFails(getDocs(query(collection(as("rider"), "ShopRiders"), where("riderId", "==", "approvedRider"))));
+    await assertFails(deleteDoc(doc(as("ownerB"), "ShopRiders", "shopA_rider")));
+    await assertSucceeds(deleteDoc(doc(as("rider"), "ShopRiders", "shopA_rider")));
+  });
+  test("are the only riders their shop can give an order to", async () => {
+    const give = (uid, order, riderId) => updateDoc(doc(as(uid), "OnlineOrders", order), { riderId, status: "rider_assigned" });
+    await assertSucceeds(give("ownerA", "openA", "rider"));
+    await assertFails(give("ownerA", "openA", "approvedRider"));
+    await assertFails(give("ownerA", "openA", "stranger"));
+    await assertFails(give("ownerA", "openA", 5));
+    await assertSucceeds(updateDoc(doc(as("ownerA"), "OnlineOrders", "openA"), { riderId: null, status: "ready_for_pickup" }));
+    await assertSucceeds(give("merchant", "openA", "approvedRider"));
+    // An order someone else already has can still move along.
+    await assertSucceeds(updateDoc(doc(as("ownerA"), "OnlineOrders", "openA"), { status: "delivered" }));
+  });
+  test("invitations are seen by the shop and by their confirmed recipient", async () => {
+    const inbox = (email, verified) =>
+      getDocs(query(collection(env.authenticatedContext("n9", { email, email_verified: verified }).firestore(), "RiderInvites"),
+        where("email", "==", "ravi@example.com"), where("status", "==", "pending")));
+    await assertSucceeds(inbox("ravi@example.com", true));
+    await assertFails(inbox("ravi@example.com", false));
+    await assertFails(inbox("other@example.com", true));
+    const invites = (uid) => getDocs(query(collection(as(uid), "RiderInvites"), where("shopId", "==", "shopA")));
+    await assertSucceeds(invites("ownerA"));
+    await assertFails(invites("ownerB"));
+    await assertFails(invites("affiliate"));
+    await assertFails(deleteDoc(doc(as("ownerB"), "RiderInvites", "i1")));
+    await assertSucceeds(deleteDoc(doc(as("ownerA"), "RiderInvites", "i1")));
   });
 });
 

@@ -18,8 +18,14 @@ All notable changes to this project are documented here. The format follows
   opt-in GitHub Pages and container workflows; Dependabot.
 - Code of conduct, security policy and this changelog.
 - Unit tests for `Product.fromJson`.
+- Shop admins have a Riders page: invite a rider or a member of staff by email
+  or phone, send them a code, and remove them later. Needs the `inviteShopRider`
+  and `respondToShopInvite` functions and a rules deploy.
+- `npm run test:functions`: rider functions tested on the emulators.
 
 ### Changed
+- The rider list on an order shows a shop admin their own riders.
+- A shop's own riders can accept its orders without platform approval.
 - Every sign-in method shows a spinner while the account is checked, then a
   skeleton of the home page until its first numbers arrive. A slow or failed
   sign-in ends with a message.

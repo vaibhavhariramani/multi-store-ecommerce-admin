@@ -2,8 +2,13 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const admin = require("firebase-admin");
+const { FieldValue, Timestamp } = require("firebase-admin/firestore");
+const shopRiders = require("./shopRiders");
 
 admin.initializeApp();
+
+exports.inviteShopRider = shopRiders.inviteShopRider;
+exports.respondToShopInvite = shopRiders.respondToShopInvite;
 
 const EARTH_RADIUS_KM = 6371;
 const DEFAULT_DELIVERY_RADIUS_KM = 50;
@@ -402,7 +407,7 @@ exports.backfillDefaultStorefronts = onCall(async (request) => {
     const config = buildDefaultStorefrontConfig(shop, products);
     const payload = {
       ...config,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
       updatedBy: "backfillDefaultStorefronts",
     };
 
@@ -415,6 +420,43 @@ exports.backfillDefaultStorefronts = onCall(async (request) => {
 
   return { dryRun, ...summary };
 });
+
+/** Distance from the rider to the shop; throws when it is over the radius. */
+async function checkedDistanceKm(db, riderId, shopId) {
+  const riderOpsSnap = await db.collection("Riders").doc(riderId).get();
+  const riderLocation = riderOpsSnap.exists ? riderOpsSnap.data().location : null;
+  if (
+    !riderLocation ||
+    typeof riderLocation.latitude !== "number" ||
+    typeof riderLocation.longitude !== "number"
+  ) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Turn on location sharing before accepting a delivery."
+    );
+  }
+
+  const shopSnap = await db.collection("Shops").doc(shopId).get();
+  if (!shopSnap.exists) {
+    throw new HttpsError("failed-precondition", "This order's shop could not be found.");
+  }
+  const shop = shopSnap.data();
+  const shopLat = parseFloat(shop.latitude);
+  const shopLon = parseFloat(shop.longitude);
+  if (Number.isNaN(shopLat) || Number.isNaN(shopLon)) {
+    throw new HttpsError("failed-precondition", "This shop has no location on file.");
+  }
+
+  const radiusKm = await getDeliveryRadiusKm(db);
+  const distanceKm = haversineKm(riderLocation.latitude, riderLocation.longitude, shopLat, shopLon);
+  if (distanceKm > radiusKm) {
+    throw new HttpsError(
+      "failed-precondition",
+      `This delivery is ${distanceKm.toFixed(1)} km away, outside your ${radiusKm} km delivery radius.`
+    );
+  }
+  return distanceKm;
+}
 
 /**
  * The only path by which a delivery gets assigned to a rider who assigned
@@ -446,29 +488,21 @@ exports.acceptDelivery = onCall(async (request) => {
   if (!riderUserSnap.exists || riderUserSnap.data().userType !== "RIDER") {
     throw new HttpsError("permission-denied", "Only rider accounts can accept deliveries.");
   }
-  if (riderUserSnap.data().riderApproved !== true) {
-    throw new HttpsError("permission-denied", "Your rider account is waiting for approval.");
-  }
-
-  const riderOpsSnap = await db.collection("Riders").doc(riderId).get();
-  const riderLocation = riderOpsSnap.exists ? riderOpsSnap.data().location : null;
-  if (
-    !riderLocation ||
-    typeof riderLocation.latitude !== "number" ||
-    typeof riderLocation.longitude !== "number"
-  ) {
-    throw new HttpsError(
-      "failed-precondition",
-      "Turn on location sharing before accepting a delivery."
-    );
-  }
 
   const orderRef = db.collection("OnlineOrders").doc(orderId);
   const orderSnap = await orderRef.get();
+  const order = orderSnap.data();
+
+  // Riders work across the marketplace once a platform admin approves them.
+  // A shop's own riders need no approval, for that shop's orders only.
+  const ownRider = orderSnap.exists && typeof order.shopId === "string" &&
+    await shopRiders.isRiderOfShop(db, riderUserSnap.data(), order.shopId, riderId);
+  if (!ownRider && riderUserSnap.data().riderApproved !== true) {
+    throw new HttpsError("permission-denied", "Your rider account is waiting for approval.");
+  }
   if (!orderSnap.exists) {
     throw new HttpsError("not-found", "Order not found.");
   }
-  const order = orderSnap.data();
   if (order.riderId) {
     throw new HttpsError("failed-precondition", "This order has already been claimed by another rider.");
   }
@@ -476,25 +510,8 @@ exports.acceptDelivery = onCall(async (request) => {
     throw new HttpsError("failed-precondition", "This order is not ready for pickup yet.");
   }
 
-  const shopSnap = await db.collection("Shops").doc(order.shopId).get();
-  if (!shopSnap.exists) {
-    throw new HttpsError("failed-precondition", "This order's shop could not be found.");
-  }
-  const shop = shopSnap.data();
-  const shopLat = parseFloat(shop.latitude);
-  const shopLon = parseFloat(shop.longitude);
-  if (Number.isNaN(shopLat) || Number.isNaN(shopLon)) {
-    throw new HttpsError("failed-precondition", "This shop has no location on file.");
-  }
-
-  const radiusKm = await getDeliveryRadiusKm(db);
-  const distanceKm = haversineKm(riderLocation.latitude, riderLocation.longitude, shopLat, shopLon);
-  if (distanceKm > radiusKm) {
-    throw new HttpsError(
-      "failed-precondition",
-      `This delivery is ${distanceKm.toFixed(1)} km away, outside your ${radiusKm} km delivery radius.`
-    );
-  }
+  // The shop chose its own riders, so how far away they are is up to the shop.
+  const distanceKm = ownRider ? null : await checkedDistanceKm(db, riderId, order.shopId);
 
   const riderData = riderUserSnap.data();
   const riderName = riderData.fullname || riderData.name || "";
@@ -505,28 +522,63 @@ exports.acceptDelivery = onCall(async (request) => {
   // within milliseconds of each other can't both win.
   await db.runTransaction(async (tx) => {
     const freshSnap = await tx.get(orderRef);
-    if (freshSnap.data().riderId) {
+    const fresh = freshSnap.data();
+    if (!fresh || fresh.riderId) {
       throw new HttpsError("failed-precondition", "This order has already been claimed by another rider.");
+    }
+    if (fresh.status !== "ready_for_pickup") {
+      throw new HttpsError("failed-precondition", "This order is not ready for pickup yet.");
     }
     tx.update(orderRef, {
       riderId,
       riderName,
       riderPhone,
       status: "rider_assigned",
-      riderAssignedAt: admin.firestore.FieldValue.serverTimestamp(),
+      riderAssignedAt: FieldValue.serverTimestamp(),
     });
   });
 
   return { ok: true, distanceKm };
 });
 
+/** Online, platform-approved riders within the delivery radius of a shop. */
+async function approvedRidersNear(db, shop) {
+  const shopLat = parseFloat(shop.latitude);
+  const shopLon = parseFloat(shop.longitude);
+  if (Number.isNaN(shopLat) || Number.isNaN(shopLon)) return [];
+  const radiusKm = await getDeliveryRadiusKm(db);
+
+  // Capped at 200 online riders per notification burst - fine at current
+  // scale; a geohash-scoped query is the eventual replacement if the
+  // online-rider pool grows large enough for this to matter.
+  const ridersSnap = await db.collection("Riders").where("isOnline", "==", true).limit(200).get();
+  const nearby = [];
+  ridersSnap.forEach((doc) => {
+    const rider = doc.data();
+    const loc = rider.location;
+    if (!loc || typeof loc.latitude !== "number" || typeof loc.longitude !== "number") return;
+    const distanceKm = haversineKm(loc.latitude, loc.longitude, shopLat, shopLon);
+    if (distanceKm <= radiusKm && typeof rider.fcmToken === "string" && rider.fcmToken.length > 0) {
+      nearby.push({ uid: doc.id, token: rider.fcmToken });
+    }
+  });
+  if (nearby.length === 0) return [];
+
+  // Only riders a platform admin has approved hear about open jobs.
+  const userSnaps = await db.getAll(...nearby.map((r) => db.collection("Users").doc(r.uid)));
+  return nearby.filter((_, i) => {
+    const user = userSnaps[i].data();
+    return user && user.userType === "RIDER" && user.riderApproved === true;
+  });
+}
+
 /**
  * Real push delivery for "new order nearby" - the original Delivery app
  * shipped `firebase_messaging` as a dependency and a README claiming FCM
  * alerts worked, but no code anywhere ever sent one. This is what actually
  * sends it: triggers when an order's status changes to `ready_for_pickup`,
- * and notifies every online rider within the delivery radius who has a
- * saved FCM token.
+ * and notifies the shop's own online riders, plus every approved online rider
+ * within the delivery radius, who have a saved FCM token.
  */
 exports.notifyNearbyRidersOnReadyForPickup = onDocumentUpdated(
   // Same region as the live function; another one would create a duplicate.
@@ -542,40 +594,16 @@ exports.notifyNearbyRidersOnReadyForPickup = onDocumentUpdated(
     const shopSnap = await db.collection("Shops").doc(after.shopId).get();
     if (!shopSnap.exists) return;
     const shop = shopSnap.data();
-    const shopLat = parseFloat(shop.latitude);
-    const shopLon = parseFloat(shop.longitude);
-    if (Number.isNaN(shopLat) || Number.isNaN(shopLon)) return;
 
-    const radiusKm = await getDeliveryRadiusKm(db);
-
-    // Capped at 200 online riders per notification burst - fine at current
-    // scale; a geohash-scoped query is the eventual replacement if the
-    // online-rider pool grows large enough for this to matter.
-    const ridersSnap = await db.collection("Riders").where("isOnline", "==", true).limit(200).get();
-    const nearby = [];
-    ridersSnap.forEach((doc) => {
-      const rider = doc.data();
-      const loc = rider.location;
-      if (!loc || typeof loc.latitude !== "number" || typeof loc.longitude !== "number") return;
-      const distanceKm = haversineKm(loc.latitude, loc.longitude, shopLat, shopLon);
-      if (distanceKm <= radiusKm && typeof rider.fcmToken === "string" && rider.fcmToken.length > 0) {
-        nearby.push({ uid: doc.id, token: rider.fcmToken });
-      }
-    });
-    if (nearby.length === 0) return;
-
-    // Only riders a platform admin has approved hear about open jobs.
-    const userSnaps = await db.getAll(...nearby.map((r) => db.collection("Users").doc(r.uid)));
-    const tokens = nearby
-      .filter((_, i) => {
-        const user = userSnaps[i].data();
-        return user && user.userType === "RIDER" && user.riderApproved === true;
-      })
-      .map((r) => r.token);
-    if (tokens.length === 0) return;
+    // The shop's own riders hear about it wherever they are.
+    const recipients = new Map(
+      (await shopRiders.onlineShopRiders(db, after.shopId)).map((r) => [r.uid, r.token])
+    );
+    for (const { uid, token } of await approvedRidersNear(db, shop)) recipients.set(uid, token);
+    if (recipients.size === 0) return;
 
     await admin.messaging().sendEachForMulticast({
-      tokens,
+      tokens: [...recipients.values()],
       notification: {
         title: "New delivery nearby",
         body: `A new order from ${shop.name || "a nearby shop"} is ready for pickup.`,
@@ -637,7 +665,7 @@ async function resolveCampaignAudience(db, campaign) {
  */
 exports.sendScheduledPromotionalCampaigns = onSchedule("every 15 minutes", async () => {
   const db = admin.firestore();
-  const now = admin.firestore.Timestamp.now();
+  const now = Timestamp.now();
   const dueSnap = await db
     .collection("PromotionalCampaigns")
     .where("status", "==", "scheduled")
@@ -658,7 +686,7 @@ exports.sendScheduledPromotionalCampaigns = onSchedule("every 15 minutes", async
       }
       batch.update(doc.ref, {
         status: "sent",
-        sentAt: admin.firestore.FieldValue.serverTimestamp(),
+        sentAt: FieldValue.serverTimestamp(),
         recipientCount: recipients.length,
       });
       await batch.commit();

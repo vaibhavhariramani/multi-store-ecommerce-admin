@@ -17,6 +17,7 @@ class Orders {
   String? _deliveryTime;
   String? _deliveryCharges;
   String? _riderId;
+  String shopId = '';
   String? _deliveryPersonName;
   String? _deliveryPersonPhone;
   String? _deliveryPersonVehicle;
@@ -155,6 +156,7 @@ class Orders {
     // Online Orders table was blank for every order, not just malformed
     // ones. `(x as num?)?.toDouble()` accepts either int or double.
     tempOrder.orderId = (data['id'] as String?) ?? '';
+    tempOrder.shopId = data['shopId']?.toString() ?? '';
     tempOrder._customerName = data['name'];
     tempOrder._customerNumber = data['phone'];
     tempOrder._totalAmount = (data['total'] as num?)?.toDouble();

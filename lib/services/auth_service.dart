@@ -135,6 +135,7 @@ class AuthService extends GetxService {
           // one Products page, and leaving only the old titles here is
           // what dropped Products from the sidebar entirely.
           "Products",
+          "Riders",
           "Storefront",
 
           // "Magazine",

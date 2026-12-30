@@ -36,7 +36,7 @@ jobs:
       - run: flutter build web --release --dart-define=USE_EMULATOR=true
 
   rules:
-    name: Firestore rules tests
+    name: Firestore rules and functions tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -49,3 +49,6 @@ jobs:
           java-version: '21'
       - run: npm ci --no-audit --no-fund
       - run: npm run test:rules
+      - run: npm ci --no-audit --no-fund
+        working-directory: functions
+      - run: npm run test:functions
