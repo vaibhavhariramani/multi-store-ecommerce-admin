@@ -330,8 +330,13 @@ service cloud.firestore {
     }
 
     // POS bills, scoped to their shop.
+    // Creating a bill first looks up its own number, so that a repeated tap
+    // can't charge twice. That bill doesn't exist yet, so staff must be able
+    // to look up a missing one; existing bills stay limited to their shop.
     match /Bills/{billId} {
-      allow read: if isOversight() || isShopOwner(resource.data.get('shopId', ''));
+      allow get: if isOversight() || (resource == null && isStaff()) ||
+        (resource != null && isShopOwner(resource.data.get('shopId', '')));
+      allow list: if isOversight() || isShopOwner(resource.data.get('shopId', ''));
       allow create: if canCreateForShop();
       allow update: if canUpdateForShop();
       allow delete: if canDeleteForShop();

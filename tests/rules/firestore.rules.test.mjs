@@ -303,6 +303,11 @@ describe("orders, items and bills", () => {
   test("bills are scoped to their shop", async () => {
     await assertSucceeds(getDocs(query(collection(as("ownerA"), "Bills"), where("shopId", "==", "shopA"))));
     await assertFails(getDocs(query(collection(as("ownerA"), "Bills"), where("shopId", "==", "shopB"))));
+    // Billing looks up the new bill's number before writing it.
+    await assertSucceeds(getDoc(doc(as("ownerA"), "Bills", "bNew")));
+    await assertSucceeds(getDoc(doc(as("ownerA"), "Bills", "bA")));
+    await assertFails(getDoc(doc(as("ownerA"), "Bills", "bB")));
+    await assertFails(getDoc(doc(as("customer"), "Bills", "bNew")));
     await assertSucceeds(setDoc(doc(as("ownerA"), "Bills", "bA2"), { shopId: "shopA", total: 5 }));
     await assertFails(setDoc(doc(as("ownerA"), "Bills", "bX"), { shopId: "shopB", total: 5 }));
     await assertFails(updateDoc(doc(as("ownerA"), "Bills", "bB"), { total: 0 }));
