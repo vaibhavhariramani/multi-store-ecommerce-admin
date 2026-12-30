@@ -8,6 +8,7 @@ import 'package:flutter_dashboard/flutter_dashboard.dart';
 import '../../../services/auth_service.dart';
 import '../../../themes/app_theme.dart';
 import '../../../services/data_service.dart';
+import '../components/metric_card.dart';
 import 'update_profile_dialog.dart';
 
 class AppBarUserButton extends GetResponsiveView {
@@ -31,6 +32,9 @@ class AppBarUserButton extends GetResponsiveView {
         customButton: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           child: Obx(() {
+            if (_authService.user.value == null) {
+              return const SkeletonBar(width: 120, height: 36, radius: 18);
+            }
             final String name = _authService.user.value?.fullname ?? '';
             final String role = _authService.user.value?.roleLabel ?? '';
             final String? photo = _authService.user.value?.img_token;

@@ -11,6 +11,7 @@ import '../../deletion_status/controllers/deletion_status_controller.dart';
 import '../../deletion_status/views/deletion_status_view.dart';
 import '../controllers/home_controller.dart';
 import 'dashboard_alerts_panel.dart';
+import 'widgets/home_skeleton.dart';
 import 'widgets/performance_chart_card.dart';
 
 // These three top-level globals are pre-existing cross-file coupling, not
@@ -38,6 +39,7 @@ class HomeView extends GetResponsiveView<HomeController> {
     // That's what made the dashboard feel like it "takes lots of time to
     // populate": it wasn't one slow load, it was being repeatedly restarted.
     return Obx(() {
+      if (!controller.hasFirstData.value) return const HomeSkeleton();
       final _RoleDashboardConfig? config = _configFor(controller.userType);
       if (config == null) {
         return const Scaffold(
@@ -259,7 +261,7 @@ class _RoleDashboard extends StatelessWidget {
                   // jump when the numbers land.
                   final bool loading =
                       controller.isLoadingChart.value || controller.isLoadingAlerts.value;
-                  return _MetricGrid(
+                  return MetricGrid(
                     children: [
                       for (int i = 0; i < metrics.length; i++)
                         loading ? const MetricCardSkeleton() : MetricCard(data: metrics[i]),
@@ -321,10 +323,10 @@ class _RoleDashboard extends StatelessWidget {
 /// four across on a wide desktop, two on a laptop/tablet, one on a
 /// phone. Cards keep a comfortable width instead of being squeezed into
 /// a fixed column count the way the old fit(3,3,1) grid did.
-class _MetricGrid extends StatelessWidget {
+class MetricGrid extends StatelessWidget {
   final List<Widget> children;
 
-  const _MetricGrid({required this.children});
+  const MetricGrid({required this.children});
 
   @override
   Widget build(BuildContext context) {

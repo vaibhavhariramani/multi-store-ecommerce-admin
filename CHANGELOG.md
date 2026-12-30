@@ -19,7 +19,16 @@ All notable changes to this project are documented here. The format follows
 - Code of conduct, security policy and this changelog.
 - Unit tests for `Product.fromJson`.
 
+### Changed
+- Every sign-in method shows a spinner while the account is checked, then a
+  skeleton of the home page until its first numbers arrive. A slow or failed
+  sign-in ends with a message.
+
 ### Fixed
+- Opening the panel with an expired sign-in shows the sign-in page. It used to
+  open an empty dashboard labelled "Unknown role".
+- Signing in could report success and stay on the sign-in page when the account's
+  profile had no `id` field.
 - Shop owners can create bills again: the Firestore rules refused the lookup of
   a new bill's number that billing does first. Needs a rules deploy.
 - Order items without a pack size no longer show "null".

@@ -11,35 +11,9 @@ import '../../../../../services/auth_service.dart';
 import '../../login/controllers/login_controller.dart';
 
 class AuthSocialMediaButtons extends GetWidget<AuthService> {
-  final ValueChanged<bool> isProcessing;
   final LoginController authController = Get.put(LoginController());
 
-  AuthSocialMediaButtons({
-    Key? key,
-    required this.isProcessing,
-  }) : super(key: key);
-
-  void _navigateScreen() {
-    String? afterLoginRoute;
-    if (Get.rootDelegate.parameters.containsKey('then')) {
-      afterLoginRoute = Get.rootDelegate.parameters['then']!;
-    }
-    if (afterLoginRoute != null) {
-      Get.rootDelegate.toNamed(afterLoginRoute);
-    } else {
-      Get.rootDelegate.toNamed(DashboardRoutes.DASHBOARD);
-    }
-  }
-
-  Future<void> _signIn(String loginby) async {
-    isProcessing(true);
-    await controller.globalLogin(loginby: loginby).then((_response) {
-      isProcessing(_response);
-      if (_response) {
-        _navigateScreen();
-      }
-    });
-  }
+  AuthSocialMediaButtons({Key? key}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +24,7 @@ class AuthSocialMediaButtons extends GetWidget<AuthService> {
         children: [
           _buildButton(
             context,
-            onPressed: () => _signIn("google"),
+            onPressed: () => authController.signInWith("google"),
             icon: 'assets/icons/google.png',
             label: 'Continue with Google',
           ),
@@ -59,7 +33,7 @@ class AuthSocialMediaButtons extends GetWidget<AuthService> {
             const SizedBox(height: 12),
             _buildButton(
               context,
-              onPressed: () => _signIn("apple"),
+              onPressed: () => authController.signInWith("apple"),
               icon: 'assets/icons/apple.png',
               label: 'Sign in with Apple',
               apple: true,

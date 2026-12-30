@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -22,6 +23,7 @@ import '../app/routes/app_pages.dart';
 import '../models/Users.dart';
 import 'account_deletion.dart';
 import 'data_service.dart';
+import 'session_rules.dart';
 
 class AuthService extends GetxService {
   static AuthService get to => Get.find<AuthService>();
@@ -56,13 +58,40 @@ class AuthService extends GetxService {
     return true;
   }
 
+  /// Signed in means Firebase holds a live session for the saved account
+  /// and its profile was accepted at sign-in (that is when the id is saved).
   bool get isAuthenticated {
     authToken = readAuthToken();
-    if (authToken != null) {
-      return true;
-    } else {
-      return false;
+    return SessionRules.isSignedIn(
+      savedUid: authToken,
+      firebaseUid: _auth.currentUser?.uid,
+    );
+  }
+
+  /// Waits for Firebase to restore its saved session, then forgets anything
+  /// saved on this device that doesn't belong to it. Runs in main() before
+  /// the first screen is chosen, so an expired session opens sign-in rather
+  /// than an empty dashboard. Returns whether someone is signed in.
+  static Future<bool> restoreSession() async {
+    User? current;
+    try {
+      current = await FirebaseAuth.instance
+          .authStateChanges()
+          .first
+          .timeout(const Duration(seconds: 10));
+    } catch (e) {
+      Get.log('Session restore failed: $e');
     }
+    final GetStorage storage = GetStorage();
+    final bool signedIn = SessionRules.isSignedIn(
+      savedUid: storage.read('token')?.toString(),
+      firebaseUid: current?.uid,
+    );
+    if (!signedIn) {
+      await storage.remove('token');
+      await storage.remove(_cachedRoleKey);
+    }
+    return signedIn;
   }
 
   /// Nav-menu visibility only — this is a convenience for hiding items the
@@ -244,7 +273,28 @@ class AuthService extends GetxService {
       _applyCachedRoleForInstantNav();
       getLogedInUserDetails();
     });
+    // The session can also end while the panel is open: revoked, account
+    // disabled or deleted, or signed out in another tab.
+    _authChanges = _auth.authStateChanges().listen((User? current) {
+      if (current == null && !_endingSession && readAuthToken() != null) {
+        _endSession('Your session has ended. Please sign in again.'.tr);
+      }
+    });
     super.onInit();
+  }
+
+  StreamSubscription<User?>? _authChanges;
+  bool _endingSession = false;
+
+  @override
+  void onClose() {
+    _authChanges?.cancel();
+    super.onClose();
+  }
+
+  Future<void> _endSession(String message) async {
+    await logout();
+    signInError(message);
   }
 
   /// Renders the nav menu immediately from the last-known role cached
@@ -268,49 +318,136 @@ class AuthService extends GetxService {
   }
 
   Future<void> getLogedInUserDetails() async {
-    if (isAuthenticated && user.value == null) {
-      readAuthToken();
-      if (authToken != null) {
-        // On a cold start Firebase Auth restores the saved session
-        // asynchronously. Reading the profile before that finishes runs
-        // unauthenticated, the security rules deny it, and the app used to
-        // fall back to the platform-admin dashboard with nothing loading.
-        // authStateChanges() emits its first value once restore is done.
-        await _auth.authStateChanges().first;
-        final Users fetchedUser = await fetchUserDetails(authToken);
-        user(fetchedUser);
-        // The dashboard shell (drawer/nav menu) has already been built by
-        // this point on a page refresh, and it reads the nav-service route
-        // list as a one-off snapshot rather than reactively — so populating
-        // enabledRoutes above (via the `ever(user, ...)` listener) isn't
-        // picked up on its own. Force a rebuild so the restored session's
-        // nav items actually show up instead of leaving the sidebar empty.
-        Get.forceAppUpdate();
+    if (!isAuthenticated || user.value != null) return;
+    final String uid = _auth.currentUser!.uid;
+    final Users? profile;
+    try {
+      profile = await _readProfile(uid);
+    } catch (e) {
+      Get.log('Profile load failed: $e');
+      if (_auth.currentUser?.uid == uid) {
+        await _endSession(
+            'Could not load your profile. Check your connection and sign in again.'.tr);
+      }
+      return;
+    }
+    // Signed out, or signed in as someone else, while the read was running.
+    if (_auth.currentUser?.uid != uid || user.value != null) return;
+    if (profile == null || !SessionRules.canUsePanel(profile.user_type)) {
+      await _endSession(_notTeamMember);
+      return;
+    }
+    user(profile);
+    // The dashboard shell (drawer/nav menu) has already been built by
+    // this point on a page refresh, and it reads the nav-service route
+    // list as a one-off snapshot rather than reactively — so populating
+    // enabledRoutes above (via the `ever(user, ...)` listener) isn't
+    // picked up on its own. Force a rebuild so the restored session's
+    // nav items actually show up instead of leaving the sidebar empty.
+    Get.forceAppUpdate();
+  }
+
+  String get _notTeamMember =>
+      "This account isn't registered as a team member. Ask an admin to invite you."
+          .tr;
+
+  /// How long any one sign-in request may take before it counts as failed.
+  static const Duration _networkLimit = Duration(seconds: 12);
+
+  /// The account's profile, or null when it has none. Unlike
+  /// [fetchUserDetails], a read that keeps failing throws, so a bad
+  /// connection is never mistaken for a missing profile.
+  Future<Users?> _readProfile(String uid) async {
+    for (int attempt = 1;; attempt++) {
+      try {
+        final DocumentSnapshot<Map<String, dynamic>> doc =
+            await Collection.collection('Users').doc(uid).get().timeout(_networkLimit);
+        final Map<String, dynamic>? data = doc.data();
+        return data == null ? null : _userFromData(data, uid);
+      } catch (_) {
+        if (attempt == 2) rethrow;
+        await Future.delayed(const Duration(seconds: 1));
       }
     }
   }
 
+  /// Takes a completed Firebase sign-in the rest of the way: loads the
+  /// profile, checks its role and saves the session. Anything less signs
+  /// back out, so there is no half-signed-in state.
+  Future<bool> _openSession(User account) async {
+    String message = _notTeamMember;
+    try {
+      final Users? profile = await _readProfile(account.uid);
+      if (profile != null && SessionRules.canUsePanel(profile.user_type)) {
+        // Saved first: everything that reacts to `user` checks isAuthenticated.
+        await _storage.write('token', account.uid);
+        user(profile);
+        return true;
+      }
+    } catch (e) {
+      Get.log('Profile load failed: $e');
+      message = 'Could not load your profile. Check your connection and try again.'.tr;
+    }
+    await _auth.signOut();
+    firebaseUser(null);
+    signInError(message);
+    return false;
+  }
+
   String _errorText = "";
+
+  /// Why the last sign-in failed or the session ended. The sign-in page shows
+  /// it until the next attempt.
+  final RxString signInError = ''.obs;
+
+  String _describe(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-credential':
+      case 'invalid-login-credentials':
+      case 'wrong-password':
+      case 'user-not-found':
+        return 'Wrong email or password.'.tr;
+      case 'user-disabled':
+        return 'This account has been disabled.'.tr;
+      case 'too-many-requests':
+        return 'Too many attempts. Please wait a few minutes and try again.'.tr;
+      case 'network-request-failed':
+        return 'No connection. Check your internet and try again.'.tr;
+      case 'popup-closed-by-user':
+      case 'cancelled-popup-request':
+      case 'user-cancelled':
+        return 'Google sign-in was cancelled.'.tr;
+      case 'popup-blocked':
+        return 'Your browser blocked the Google window. Allow pop-ups and try again.'.tr;
+      default:
+        return e.message ?? 'Sign-in failed. Please try again.'.tr;
+    }
+  }
+
+  String get _tooSlow =>
+      'Signing in is taking too long. Check your connection and try again.'.tr;
 
   Future<UserCredential?> _getUserCredentials(
       Map<String, dynamic> credential) async {
     try {
-      return await _auth.signInWithEmailAndPassword(
-          email: credential['email'], password: credential["password"]);
+      return await _auth
+          .signInWithEmailAndPassword(
+              email: credential['email'], password: credential["password"])
+          .timeout(_networkLimit);
     } on FirebaseAuthException catch (e) {
-      _errorText = '${e.code.replaceAll('-', ' ').capitalize}';
+      _errorText = _describe(e);
+    } on TimeoutException {
+      _errorText = _tooSlow;
     } catch (e) {
       _errorText = 'Firebase Login Error :  ${e.toString()}';
     }
   }
 
   Future<bool> login(Map<String, dynamic> credential) async {
-    print("login function in auth getting email id $credential");
     return await _getUserCredentials(credential)
         .then((UserCredential? _userCreds) async {
       // print(_userCreds);
       if (_userCreds != null) {
-        print("User exist on Google Firebase: $_userCreds");
         firebaseUser(_userCreds.user!);
         return await checkUser(
                 email: firebaseUser.value?.providerData[0].email ??
@@ -328,13 +465,11 @@ class AuthService extends GetxService {
             // navigation into the dashboard.
             DataService.to.CreateLogs(action: "User Logged in");
             return _userExists;
-          } else {
-            BotToast.showText(text: 'No User Found'.tr);
-            return false;
           }
+          return false; // checkUser has already said why
         });
       } else {
-        BotToast.showText(text: _errorText);
+        signInError(_errorText);
         return false;
       }
     });
@@ -356,17 +491,27 @@ class AuthService extends GetxService {
       return false;
     }
     await AccountDeletion(FirebaseFirestore.instance).deleteUserData(current.uid);
+    _endingSession = true; // logout() below does the cleanup
     try {
       await current.delete();
-    } on FirebaseAuthException catch (e) {
+    } catch (e) {
       // Profile is already gone; signing out still leaves nothing stored.
-      Get.log('Auth user delete failed: ${e.code}');
+      Get.log('Auth user delete failed: $e');
     }
     await logout();
     return true;
   }
 
   Future<void> logout() async {
+    _endingSession = true;
+    try {
+      await _logout();
+    } finally {
+      _endingSession = false;
+    }
+  }
+
+  Future<void> _logout() async {
     user(null);
     await _auth.signOut();
     removeAuthToken();
@@ -391,15 +536,10 @@ class AuthService extends GetxService {
 
   Future<bool> checkUser(
       {required String? email, required Rx<User?> userData}) async {
-    if (email != null) {
-      final Users? responseUser = await fetchUserDetails(userData.value?.uid);
-      user(responseUser);
-      _storage.write('token', responseUser?.id);
-      return true;
-    } else {
-      BotToast.showText(text: 'No User Found'.tr);
-      return false;
-    }
+    final User? account = userData.value;
+    if (email != null && account != null) return _openSession(account);
+    BotToast.showText(text: 'No User Found'.tr);
+    return false;
   }
 
   /// Google/Facebook/phone sign-in. Used to call [_checkUser], which always
@@ -430,26 +570,11 @@ class AuthService extends GetxService {
     ).then(
       (_userCreds) async {
         if (_userCreds?.user == null) {
-          BotToast.showText(
-            text: _errorText,
-            duration: 3.seconds,
-          );
+          signInError(_errorText);
           return false;
         }
         firebaseUser(_userCreds!.user!);
-        final Users details = await fetchUserDetails(firebaseUser.value?.uid);
-        if (details.user_type == null) {
-          await _auth.signOut();
-          firebaseUser(null);
-          BotToast.showText(
-            text: "This account isn't registered as a team member. Ask an admin to invite you."
-                .tr,
-            duration: 4.seconds,
-          );
-          return false;
-        }
-        user(details);
-        _storage.write('token', details.id);
+        if (!await _openSession(_userCreds.user!)) return false;
         BotToast.showText(
           text: 'Login Success'.tr,
           duration: 2.seconds,
@@ -515,7 +640,7 @@ class AuthService extends GetxService {
             // only message shown - completely unrelated to what actually
             // went wrong (most commonly a popup/COOP failure, not a missing
             // account). Surfacing the real reason here instead.
-            _errorText = '${e.code.replaceAll('-', ' ').capitalize}: ${e.message ?? ''}';
+            _errorText = _describe(e);
             print('Google sign-in (web) failed: ${e.code} ${e.message}');
           } catch (e) {
             _errorText = 'Google sign-in failed: $e';
@@ -537,17 +662,18 @@ class AuthService extends GetxService {
             );
 
             try {
-              userCredential = await _auth.signInWithCredential(credential);
+              userCredential =
+                  await _auth.signInWithCredential(credential).timeout(_networkLimit);
 
               user = userCredential.user;
             } on FirebaseAuthException catch (e) {
-              if (e.code == 'account-exists-with-different-credential') {
-                BotToast.showText(text: 'The account already exists with a different credential');
-              } else if (e.code == 'invalid-credential') {
-                BotToast.showText(text: 'Error occurred while accessing credentials. Try again.');
-              }
+              _errorText = e.code == 'invalid-credential'
+                  ? 'Google sign-in failed. Please try again.'.tr
+                  : _describe(e);
+            } on TimeoutException {
+              _errorText = _tooSlow;
             } catch (e) {
-              BotToast.showText(text: 'Error occurred using Google Sign In. Try again.');
+              _errorText = 'Google sign-in failed. Please try again.'.tr;
             }
           }
         }
@@ -590,7 +716,7 @@ class AuthService extends GetxService {
             idToken: appleCredential.identityToken,
             rawNonce: rawNonce,
           ),
-        );
+        ).timeout(_networkLimit);
 
         // Apple shares the name only on the first sign-in, and Firebase
         // does not copy it from the token, so save it now.
@@ -616,13 +742,46 @@ class AuthService extends GetxService {
             ? await FirebaseAuth.instance.signInWithPopup(provider)
             : await FirebaseAuth.instance.signInWithProvider(provider);
       }
+    } on TimeoutException {
+      _errorText = _tooSlow;
     } on FirebaseAuthException catch (e) {
-      _errorText = e.message ?? '';
+      _errorText = _describe(e);
       print(_errorText);
     } catch (e) {
       _errorText = e.toString();
       print(_errorText);
     }
+  }
+
+  Users _userFromData(Map<String, dynamic> userDataMap, String uid) {
+    // Explicit per-user grants, if an admin has set any — `permissions`
+    // is absent on every user doc that predates this field, in which
+    // case Users.effectivePermissions falls back to the role default.
+    final List<dynamic>? permissionsRaw =
+        userDataMap['permissions'] as List<dynamic>?;
+    final Set<String>? permissions =
+        permissionsRaw?.map((dynamic p) => p.toString()).toSet();
+    return Users(
+        id: userDataMap['id'] ?? uid,
+        fullname: userDataMap['fullname'],
+        img_token: userDataMap['imgToken'],
+        phn_number: userDataMap['phone'] ?? "",
+        gmail_id: "",
+        fb_id: "",
+        applie_id: "",
+        email: userDataMap['email'] ?? "",
+        phonepinID: "",
+        user_type: getUserTypeFromString(userDataMap['userType']?.toString() ?? ''),
+        current_language: "",
+        current_lat: 0.0,
+        isUserSecure: true,
+        radiusPreference: 0.0,
+        saved_location: "",
+        current_lon: 0.0,
+        managed_by: "",
+        country: userDataMap['Country'],
+        shops: [],
+        permissions: permissions);
   }
 
   Future<Users> fetchUserDetails(String? uid) async {
@@ -650,35 +809,7 @@ class AuthService extends GetxService {
       print(userDataMap);
       print("*****************************");
       print("Are we here ?");
-      // Explicit per-user grants, if an admin has set any — `permissions`
-      // is absent on every user doc that predates this field, in which
-      // case Users.effectivePermissions falls back to the role default.
-      final List<dynamic>? permissionsRaw =
-          userDataMap['permissions'] as List<dynamic>?;
-      final Set<String>? permissions =
-          permissionsRaw?.map((dynamic p) => p.toString()).toSet();
-      // Create your Users object with the fetched data
-      temp = Users(
-          id: userDataMap['id'],
-          fullname: userDataMap['fullname'],
-          img_token: userDataMap['imgToken'],
-          phn_number: userDataMap['phone'] ?? "",
-          gmail_id: "",
-          fb_id: "",
-          applie_id: "",
-          email: userDataMap['email'] ?? "",
-          phonepinID: "",
-          user_type: getUserTypeFromString(userDataMap['userType']?.toString() ?? ''),
-          current_language: "",
-          current_lat: 0.0,
-          isUserSecure: true,
-          radiusPreference: 0.0,
-          saved_location: "",
-          current_lon: 0.0,
-          managed_by: "",
-          country: userDataMap['Country'],
-          shops: [],
-          permissions: permissions);
+      temp = _userFromData(userDataMap, querySnapshot.id);
       print("----------------------------------------------");
       print("User Type: ${temp.user_type}");
       print(temp.fullname);
