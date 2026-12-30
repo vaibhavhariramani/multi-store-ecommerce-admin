@@ -5,7 +5,6 @@ import 'package:get/get.dart';
 
 import '../../../../../services/auth_service.dart';
 // import '../../../../../services/user_service.dart';
-import '../../../../../themes/app_theme.dart';
 // import '../../../routes/app_pages.dart';
 // import '../../dashboard/controllers/dashboard_controller.dart';
 // import '../../login/controllers/authentication_controller.dart';
@@ -32,60 +31,42 @@ class AuthSocialMediaButtons extends GetWidget<AuthService> {
     }
   }
 
+  Future<void> _signIn(String loginby) async {
+    isProcessing(true);
+    await controller.globalLogin(loginby: loginby).then((_response) {
+      isProcessing(_response);
+      if (_response) {
+        _navigateScreen();
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Visibility(
-          // Sign in with Apple (App Store Review Guideline 4.8), iOS only.
-          visible: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildButton(
-                context,
-                onPressed: () async {
-                  isProcessing(true);
-                  await controller.globalLogin(loginby: "apple").then(
-                    (_response) {
-                      isProcessing(_response);
-                      if (_response) {
-                        _navigateScreen();
-                      }
-                    },
-                  );
-                },
-                icon: 'assets/icons/apple.png',
-              ),
-              SizedBox(
-                width: Get.width * 0.15,
-              ),
-            ],
-          ),
-        ),
-        // SizedBox(
-        //   width: Get.width * 0.15,
-        // ),
-        Visibility(
-          visible: true,
-          child: _buildButton(
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 360),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildButton(
             context,
-            onPressed: () async {
-              isProcessing(true);
-              await controller.globalLogin(loginby: "google").then(
-                (_response) {
-                  isProcessing(_response);
-                  if (_response) {
-                    _navigateScreen();
-                  }
-                },
-              );
-            },
+            onPressed: () => _signIn("google"),
             icon: 'assets/icons/google.png',
+            label: 'Continue with Google',
           ),
-        ),
-      ],
+          // Sign in with Apple (App Store Review Guideline 4.8), iOS only.
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
+            const SizedBox(height: 12),
+            _buildButton(
+              context,
+              onPressed: () => _signIn("apple"),
+              icon: 'assets/icons/apple.png',
+              label: 'Sign in with Apple',
+              apple: true,
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -94,57 +75,23 @@ Widget _buildButton(
   BuildContext context, {
   required VoidCallback onPressed,
   required String icon,
+  required String label,
+  bool apple = false,
 }) {
-  return GestureDetector(
-    onTap: onPressed,
-    child: Material(
-      shape: const CircleBorder(),
-      color: Theme.of(context).brightness == Brightness.dark
-          ? CardTheme.of(context).color
-          : Colors.transparent,
-      elevation: 2,
-      type: Get.isDarkMode ? MaterialType.card : MaterialType.canvas,
-      clipBehavior: Clip.antiAliasWithSaveLayer,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: Get.isDarkMode
-              ? null
-              : const LinearGradient(
-                  colors: [LightColors.ice_blue_two, LightColors.ice_blue_two],
-                  stops: [0, 1],
-                  begin: Alignment(-0.67, -0.74),
-                  end: Alignment(0.67, 0.74),
-                ),
-          boxShadow: Get.isDarkMode
-              ? null
-              : const [
-                  BoxShadow(
-                    color: LightColors.white_57,
-                    offset: Offset(0, -19),
-                    blurRadius: 72,
-                    spreadRadius: 0,
-                  ),
-                  BoxShadow(
-                    color: LightColors.white_15,
-                    offset: Offset(4, 4),
-                    blurRadius: 4,
-                    spreadRadius: 0,
-                  )
-                ],
-        ),
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.all(Get.width * 0.02),
-            child: Image.asset(
-              icon,
-              scale: 1,
-              width: 30,
-              height: 30,
-            ),
-          ),
-        ),
+  return SizedBox(
+    width: double.infinity,
+    height: 48,
+    child: OutlinedButton.icon(
+      onPressed: onPressed,
+      // Apple's white button style: black text on white, black outline.
+      style: OutlinedButton.styleFrom(
+        backgroundColor: apple ? Colors.white : null,
+        foregroundColor: apple ? Colors.black : null,
+        side: apple ? const BorderSide(color: Colors.black) : null,
+        shape: const StadiumBorder(),
       ),
+      icon: Image.asset(icon, width: 20, height: 20),
+      label: Text(label),
     ),
   );
 }
